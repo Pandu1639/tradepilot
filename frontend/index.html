@@ -106,8 +106,10 @@ td{padding:14px 10px;border-top:1px solid var(--line)}
 
 <main class="main">
 <header class="top">
- <div><h2>TradePilot <span style="color:var(--blue)">AI</span></h2>
- <div class="sub">Your personal trading terminal</div></div>
+ <div>
+  <h2>TradePilot <span style="color:var(--blue)">AI</span></h2>
+  <div class="sub">Your personal trading terminal</div>
+ </div>
  <div class="status" id="connection">● Connecting...</div>
 </header>
 
@@ -131,14 +133,14 @@ td{padding:14px 10px;border-top:1px solid var(--line)}
    <div class="metric" style="color:var(--green)">PAPER</div></div>
  </div>
  <div class="section-head"><h3>Portfolio Holdings</h3>
- <button class="btn secondary" onclick="showPage('holdings')">View all →</button></div>
+  <button class="btn secondary" onclick="showPage('holdings')">View all →</button></div>
  <div class="card table-wrap"><table><thead><tr>
- <th>SYMBOL</th><th>QUANTITY</th><th>AVG PRICE</th><th>INVESTED</th>
+  <th>SYMBOL</th><th>QUANTITY</th><th>AVG PRICE</th><th>INVESTED</th>
  </tr></thead><tbody id="holdingsTable"><tr><td colspan="4" class="empty">Loading...</td></tr></tbody></table></div>
  <div class="section-head"><h3>Recent Trades</h3>
- <button class="btn secondary" onclick="showPage('history')">View history →</button></div>
+  <button class="btn secondary" onclick="showPage('history')">View history →</button></div>
  <div class="card table-wrap"><table><thead><tr>
- <th>SYMBOL</th><th>TYPE</th><th>QTY</th><th>PRICE</th><th>DATE</th>
+  <th>SYMBOL</th><th>TYPE</th><th>QTY</th><th>PRICE</th><th>DATE</th>
  </tr></thead><tbody id="recentTable"><tr><td colspan="5" class="empty">Loading...</td></tr></tbody></table></div>
 </section>
 
@@ -169,22 +171,23 @@ td{padding:14px 10px;border-top:1px solid var(--line)}
 <section id="holdings" class="section">
  <h1>Holdings</h1><p class="muted">Your current simulated positions</p>
  <div class="card table-wrap"><table><thead><tr>
- <th>SYMBOL</th><th>QUANTITY</th><th>AVERAGE PRICE</th><th>INVESTED</th>
+  <th>SYMBOL</th><th>QUANTITY</th><th>AVERAGE PRICE</th><th>INVESTED</th>
  </tr></thead><tbody id="allHoldings"><tr><td colspan="4" class="empty">Loading...</td></tr></tbody></table></div>
 </section>
 
 <section id="history" class="section">
  <h1>Trade History</h1><p class="muted">Your recorded paper orders</p>
  <div class="card table-wrap"><table><thead><tr>
- <th>SYMBOL</th><th>SIDE</th><th>QTY</th><th>PRICE</th><th>TOTAL</th><th>DATE</th>
+  <th>SYMBOL</th><th>SIDE</th><th>QTY</th><th>PRICE</th><th>TOTAL</th><th>DATE</th>
  </tr></thead><tbody id="historyTable"><tr><td colspan="6" class="empty">Loading...</td></tr></tbody></table></div>
 </section>
 
 <section id="scanner" class="section">
  <h1>AI Market Scanner</h1><p class="muted">Market intelligence workspace</p>
  <div class="card"><div style="font-size:18px">⌕ &nbsp; Scanner not connected</div>
- <p class="muted">Live market data and AI signal generation have not been implemented yet.</p>
- <div class="notice">No BUY / SELL recommendations are generated here. Scanner will be activated after a verified market data source and strategy engine are integrated.</div></div>
+  <p class="muted">Live market data and AI signal generation have not been implemented yet.</p>
+  <div class="notice">No BUY / SELL recommendations are generated here. Scanner will be activated after a verified market data source and strategy engine are integrated.</div>
+ </div>
 </section>
 
 <section id="risk" class="section">
@@ -211,71 +214,153 @@ td{padding:14px 10px;border-top:1px solid var(--line)}
 
 <script>
 const API="https://tradepilot-zv5u.onrender.com";
-const money=n=>"₹"+Number(n||0).toLocaleString("en-IN",{minimumFractionDigits:2,maximumFractionDigits:2});
+
+const money=n=>"₹"+Number(n||0).toLocaleString("en-IN",{
+ minimumFractionDigits:2,
+ maximumFractionDigits:2
+});
+
 async function get(path){
  const r=await fetch(API+path);
  if(!r.ok)throw new Error("API "+r.status);
  return r.json();
 }
+
 async function post(path,data){
- const r=await fetch(API+path,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(data)});
+ const r=await fetch(API+path,{
+  method:"POST",
+  headers:{"Content-Type":"application/json"},
+  body:JSON.stringify(data)
+ });
  const d=await r.json();
  if(!r.ok)throw new Error(d.detail||d.message||"Order failed");
  return d;
 }
+
 function showPage(id){
  document.querySelectorAll(".section").forEach(x=>x.classList.remove("active"));
  document.getElementById(id).classList.add("active");
- document.querySelectorAll(".nav").forEach(x=>x.classList.toggle("active",x.dataset.page===id));
+ document.querySelectorAll(".nav").forEach(x=>
+  x.classList.toggle("active",x.dataset.page===id)
+ );
 }
-document.querySelectorAll(".nav").forEach(b=>b.addEventListener("click",()=>showPage(b.dataset.page)));
+
+document.querySelectorAll(".nav").forEach(b=>
+ b.addEventListener("click",()=>showPage(b.dataset.page))
+);
+
 function rows(list,cols){
- if(!list||!list.length)return `<tr><td colspan="${cols}" class="empty">No records yet</td></tr>`;
- return list.map(x=>x).join("");
+ if(!list||!list.length)
+  return `<tr><td colspan="${cols}" class="empty">No records yet</td></tr>`;
+ return list.join("");
 }
+
+function formatDate(value){
+ if(!value)return "—";
+ const date=new Date(value);
+ if(Number.isNaN(date.getTime()))return "—";
+ return date.toLocaleString("en-IN");
+}
+
 async function refreshData(){
  const connection=document.getElementById("connection");
+
  try{
-  const [s,pData,tData]=await Promise.all([get("/paper/status"),get("/paper/positions"),get("/paper/trades")]);
-const p=pData.positions||[];
-const t=tData.trades||[];
+  const [s,pData,tData]=await Promise.all([
+   get("/paper/status"),
+   get("/paper/positions"),
+   get("/paper/trades")
+  ]);
+
+  const p=pData.positions||[];
+  const t=tData.trades||[];
+
   connection.textContent="● Backend Connected";
-  const cash=Number(s.cash||0),invested=Number(s.invested||0);
+  connection.style.color="var(--green)";
+
+  const cash=Number(s.cash||0);
+  const invested=Number(s.invested||0);
+
   document.getElementById("capital").textContent=money(s.capital);
   document.getElementById("cash").textContent=money(cash);
   document.getElementById("invested").textContent=money(invested);
+
   const pnl=Number(s.realized_pnl||0);
   const pnlEl=document.getElementById("pnl");
-  pnlEl.textContent=money(pnl);pnlEl.className="metric "+(pnl>=0?"green":"red");
+  pnlEl.textContent=money(pnl);
+  pnlEl.className="metric "+(pnl>=0?"green":"red");
+
   document.getElementById("count").textContent=s.open_positions??p.length;
-  const holdingRows=rows(p.map(x=>`<tr><td><b>${x.symbol}</b></td><td>${x.quantity}</td><td>${money(x.average_price)}</td><td>${money(x.quantity*x.average_price)}</td></tr>`),4);
+
+  const holdingRows=rows(
+   p.map(x=>`<tr>
+    <td><b>${x.symbol}</b></td>
+    <td>${x.quantity}</td>
+    <td>${money(x.average_price)}</td>
+    <td>${money(x.quantity*x.average_price)}</td>
+   </tr>`),
+   4
+  );
+
   document.getElementById("holdingsTable").innerHTML=holdingRows;
   document.getElementById("allHoldings").innerHTML=holdingRows;
-  const recent=t.slice(0,5).map(x=>`<tr><td>${x.symbol}</td><td class="${x.side==="BUY"?"green":"red"}">${x.side}</td><td>${x.quantity}</td><td>${money(x.price)}</td><td>${new Date(x.created_at).toLocaleString()}</td></tr>`);
+
+  // FIX 1: Use x.time instead of x.created_at
+  const recent=t.slice(0,5).map(x=>`<tr>
+   <td>${x.symbol}</td>
+   <td class="${x.side==="BUY"?"green":"red"}">${x.side}</td>
+   <td>${x.quantity}</td>
+   <td>${money(x.price)}</td>
+   <td>${formatDate(x.time)}</td>
+  </tr>`);
+
   document.getElementById("recentTable").innerHTML=rows(recent,5);
-  const history=t.map(x=>`<tr><td>${x.symbol}</td><td class="${x.side==="BUY"?"green":"red"}">${x.side}</td><td>${x.quantity}</td><td>${money(x.price)}</td><td>${money(x.total)}</td><td>${new Date(x.created_at).toLocaleString()}</td></tr>`);
+
+  // FIX 2: Use x.time instead of x.created_at
+  const history=t.map(x=>`<tr>
+   <td>${x.symbol}</td>
+   <td class="${x.side==="BUY"?"green":"red"}">${x.side}</td>
+   <td>${x.quantity}</td>
+   <td>${money(x.price)}</td>
+   <td>${money(x.total)}</td>
+   <td>${formatDate(x.time)}</td>
+  </tr>`);
+
   document.getElementById("historyTable").innerHTML=rows(history,6);
+
  }catch(e){
   connection.textContent="● Backend Disconnected";
   connection.style.color="var(--red)";
   console.error(e);
  }
 }
+
 async function placeOrder(side){
  const msg=document.getElementById("orderMessage");
+
  const symbol=document.getElementById("symbol").value.trim().toUpperCase();
  const quantity=Number(document.getElementById("quantity").value);
  const price=Number(document.getElementById("price").value);
- if(!symbol||!Number.isInteger(quantity)||quantity<=0||!Number.isFinite(price)||price<=0){
-  msg.textContent="Enter a valid symbol, quantity and price.";return;
+
+ if(!symbol||!Number.isInteger(quantity)||quantity<=0||
+    !Number.isFinite(price)||price<=0){
+  msg.textContent="Enter a valid symbol, quantity and price.";
+  return;
  }
+
  try{
   msg.textContent="Submitting paper order...";
+
   const result=await post("/paper/"+side,{symbol,quantity,price});
+
   msg.textContent=result.message||"Paper order successful";
   await refreshData();
- }catch(e){msg.textContent="Error: "+e.message;}
+
+ }catch(e){
+  msg.textContent="Error: "+e.message;
+ }
 }
+
 refreshData();
 setInterval(refreshData,30000);
 </script>
