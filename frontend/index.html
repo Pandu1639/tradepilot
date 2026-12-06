@@ -5,286 +5,145 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#080b12">
-<title>TradePilot AI</title>
+<title>TradePilot AI Pro</title>
 
 <style>
 :root{
- --bg:#080b12;
- --panel:#101622;
- --panel2:#151e2c;
- --line:#222d3d;
- --text:#edf3fc;
- --muted:#8794a8;
- --blue:#5488ff;
- --green:#21c995;
- --red:#ff647c;
+ --bg:#080b12;--panel:#101622;--panel2:#151e2c;
+ --line:#222d3d;--text:#edf3fc;--muted:#8794a8;
+ --blue:#5488ff;--green:#21c995;--red:#ff647c;
+ --yellow:#f5c66b;
 }
 *{box-sizing:border-box}
 body{
- margin:0;
- background:var(--bg);
- color:var(--text);
+ margin:0;background:var(--bg);color:var(--text);
  font-family:Inter,system-ui,Arial,sans-serif;
 }
 button,input,select{font:inherit}
 button{cursor:pointer}
 .layout{min-height:100vh}
 .sidebar{
- width:235px;
- background:#0c111b;
- border-right:1px solid var(--line);
- padding:25px 16px;
- position:fixed;
- inset:0 auto 0 0;
- z-index:30;
- display:flex;
- flex-direction:column;
+ width:235px;background:#0c111b;border-right:1px solid var(--line);
+ padding:25px 16px;position:fixed;inset:0 auto 0 0;z-index:30;
+ display:flex;flex-direction:column;
 }
-.brand{
- font-size:23px;
- font-weight:850;
- letter-spacing:-1px;
- margin:5px 10px 8px;
-}
+.brand{font-size:23px;font-weight:850;letter-spacing:-1px;margin:5px 10px 8px}
 .brand span{color:var(--blue)}
-.tagline{
- color:var(--muted);
- font-size:11px;
- margin:0 10px 30px;
-}
-.navtitle{
- color:#627087;
- font-size:10px;
- letter-spacing:1.5px;
- margin:23px 10px 10px;
-}
+.tagline{color:var(--muted);font-size:11px;margin:0 10px 30px}
+.navtitle{color:#627087;font-size:10px;letter-spacing:1.5px;margin:23px 10px 10px}
 .nav{
- display:block;
- width:100%;
- border:0;
- background:transparent;
- color:#9aa8bc;
- text-align:left;
- padding:13px;
- border-radius:9px;
- margin:3px 0;
- font-size:13px;
+ display:block;width:100%;border:0;background:transparent;color:#9aa8bc;
+ text-align:left;padding:13px;border-radius:9px;margin:3px 0;font-size:13px;
 }
-.nav.active,.nav:hover{
- background:#1b2b49;
- color:#fff;
-}
+.nav.active,.nav:hover{background:#1b2b49;color:#fff}
 .nav.active{border-left:3px solid var(--blue)}
 .sidebar-bottom{margin-top:auto}
 .paper{
- background:#112b28;
- border:1px solid #1d5145;
- color:#52dfb3;
- padding:12px;
- border-radius:10px;
- font-size:12px;
- line-height:1.7;
+ background:#112b28;border:1px solid #1d5145;color:#52dfb3;
+ padding:12px;border-radius:10px;font-size:12px;line-height:1.7;
 }
-.main{
- margin-left:235px;
- width:calc(100% - 235px);
- padding:25px 30px;
-}
-.top{
- display:flex;
- align-items:center;
- justify-content:space-between;
- gap:12px;
- margin-bottom:27px;
-}
+.main{margin-left:235px;width:calc(100% - 235px);padding:25px 30px}
+.top{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:27px}
 .top h2{font-size:20px;margin:0}
 .sub{font-size:12px;color:var(--muted);margin-top:5px}
-.status{
- font-size:11px;
- color:var(--green);
- background:#102a26;
- padding:9px 12px;
- border-radius:20px;
- white-space:nowrap;
-}
+.status{font-size:11px;color:var(--green);background:#102a26;padding:9px 12px;border-radius:20px;white-space:nowrap}
 h1{font-size:25px;margin:0 0 7px}
+h3{font-size:15px}
 .muted{color:var(--muted);font-size:12px;line-height:1.6}
-.grid{
- display:grid;
- grid-template-columns:repeat(4,minmax(0,1fr));
- gap:14px;
- margin:22px 0;
-}
-.card{
- background:var(--panel);
- border:1px solid var(--line);
- border-radius:13px;
- padding:18px;
- min-width:0;
-}
+.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin:22px 0}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:13px;padding:18px;min-width:0}
 .metric-label{font-size:11px;color:var(--muted)}
-.metric{
- font-size:24px;
- font-weight:750;
- margin-top:12px;
- letter-spacing:-.7px;
- overflow-wrap:anywhere;
-}
+.metric{font-size:24px;font-weight:750;margin-top:12px;letter-spacing:-.7px;overflow-wrap:anywhere}
 .metric-note{font-size:11px;color:var(--muted);margin-top:7px}
 .section{display:none}
 .section.active{display:block}
-.section-head{
- display:flex;
- justify-content:space-between;
- align-items:center;
- gap:10px;
- margin:25px 0 14px;
-}
+.section-head{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:25px 0 14px}
 .section-head h3{font-size:15px;margin:0}
-.btn{
- border:0;
- border-radius:8px;
- padding:10px 14px;
- background:var(--blue);
- color:white;
- font-size:12px;
-}
+.btn{border:0;border-radius:8px;padding:10px 14px;background:var(--blue);color:white;font-size:12px}
 .btn:disabled{opacity:.5;cursor:not-allowed}
-.btn.secondary{
- background:var(--panel2);
- border:1px solid var(--line);
-}
-.table-wrap{
- overflow-x:auto;
- -webkit-overflow-scrolling:touch;
-}
-table{
- width:100%;
- border-collapse:collapse;
- white-space:nowrap;
- font-size:12px;
-}
-th{
- text-align:left;
- color:var(--muted);
- font-weight:500;
- padding:13px 10px;
-}
-td{
- padding:14px 10px;
- border-top:1px solid var(--line);
-}
-.empty{
- text-align:center;
- color:var(--muted);
- padding:28px;
- white-space:normal;
-}
-.green{color:var(--green)}
-.red{color:var(--red)}
-.formgrid{
- display:grid;
- grid-template-columns:repeat(2,minmax(0,1fr));
- gap:12px;
-}
-.field label{
- display:block;
- color:var(--muted);
- font-size:11px;
- margin-bottom:7px;
-}
+.btn.secondary{background:var(--panel2);border:1px solid var(--line)}
+.btn.danger{background:#9d3049}
+.table-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch}
+table{width:100%;border-collapse:collapse;white-space:nowrap;font-size:12px}
+th{text-align:left;color:var(--muted);font-weight:500;padding:13px 10px}
+td{padding:14px 10px;border-top:1px solid var(--line)}
+.empty{text-align:center;color:var(--muted);padding:28px;white-space:normal}
+.green{color:var(--green)}.red{color:var(--red)}.yellow{color:var(--yellow)}
+.formgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.field label{display:block;color:var(--muted);font-size:11px;margin-bottom:7px}
 .field input,.field select{
- width:100%;
- background:#0b111c;
- border:1px solid var(--line);
- color:white;
- padding:12px;
- border-radius:8px;
- outline:none;
+ width:100%;background:#0b111c;border:1px solid var(--line);
+ color:white;padding:12px;border-radius:8px;outline:none;
 }
 .field input:focus{border-color:var(--blue)}
 .actions{display:flex;gap:10px;margin-top:15px}
 .actions button{flex:1}
-.notice{
- border:1px solid var(--line);
- background:#111a27;
- padding:14px;
- border-radius:10px;
- color:var(--muted);
- font-size:12px;
- line-height:1.7;
-}
-.signal{
- display:inline-block;
- padding:5px 9px;
- border-radius:6px;
- font-size:10px;
- font-weight:700;
-}
+.notice{border:1px solid var(--line);background:#111a27;padding:14px;border-radius:10px;color:var(--muted);font-size:12px;line-height:1.7}
+.signal{display:inline-block;padding:5px 9px;border-radius:6px;font-size:10px;font-weight:700}
 .signal.BUY{background:#10382e;color:#4ce0b0}
 .signal.SELL{background:#3b1924;color:#ff7188}
 .signal.HOLD{background:#2a2c34;color:#c2c9d5}
-.mobile-menu{
- display:none;
-}
+.mobile-menu{display:none}
 .mobile-overlay{display:none}
+
+/* SCANNER PRO */
+.scanner-controls{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.filter-btn{
+ border:1px solid var(--line);background:var(--panel2);
+ color:var(--muted);padding:9px 13px;border-radius:8px;font-size:11px;
+}
+.filter-btn.active{background:#1b2b49;color:white;border-color:var(--blue)}
+.auto-control{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:11px}
+.auto-control input{accent-color:var(--blue);width:16px;height:16px}
+.stock-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px}
+.stock-card{background:var(--panel);border:1px solid var(--line);border-radius:13px;padding:16px;min-width:0}
+.stock-top{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.stock-name{font-size:16px;font-weight:800}
+.stock-rank{font-size:10px;color:var(--muted);margin-top:4px}
+.stock-score{font-size:12px;font-weight:800;color:var(--blue)}
+.stock-price{font-size:22px;font-weight:800;margin:16px 0 4px}
+.stock-meta{font-size:11px;color:var(--muted)}
+.score-track{height:5px;background:#252f40;border-radius:9px;margin:9px 0 14px;overflow:hidden}
+.score-fill{height:100%;background:var(--blue);border-radius:9px}
+.level-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:14px}
+.level{background:#0b111c;border:1px solid #202c3d;padding:10px;border-radius:8px;min-width:0}
+.level-label{font-size:9px;color:var(--muted);letter-spacing:.5px}
+.level-value{font-size:13px;font-weight:750;margin-top:5px;overflow-wrap:anywhere}
+.stock-details{margin-top:13px;border-top:1px solid var(--line);padding-top:11px}
+.stock-details summary{cursor:pointer;color:#a9c2ff;font-size:11px}
+.stock-details p{font-size:11px;color:var(--muted);line-height:1.7;margin:10px 0 0}
+.stock-indicators{display:flex;flex-wrap:wrap;gap:7px;margin-top:12px}
+.indicator{font-size:10px;background:#182231;border-radius:6px;padding:6px 8px;color:#b8c5d8}
+.scanner-footer{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:14px 0}
+.auto-label{color:var(--green);font-size:11px}
 
 /* TABLET */
 @media(max-width:900px){
  .grid{grid-template-columns:repeat(2,minmax(0,1fr))}
  .main{padding:22px 18px}
+ .stock-list{grid-template-columns:1fr}
 }
-
 /* MOBILE */
 @media(max-width:600px){
  .sidebar{
-  display:flex;
-  width:260px;
-  max-width:85vw;
-  transform:translateX(-105%);
-  transition:transform .22s ease;
+  display:flex;width:260px;max-width:85vw;
+  transform:translateX(-105%);transition:transform .22s ease;
   box-shadow:10px 0 35px #0008;
  }
  .sidebar.open{transform:translateX(0)}
  .mobile-overlay{
-  display:block;
-  position:fixed;
-  inset:0;
-  background:#0009;
-  z-index:25;
-  opacity:0;
-  visibility:hidden;
-  transition:.2s;
+  display:block;position:fixed;inset:0;background:#0009;z-index:25;
+  opacity:0;visibility:hidden;transition:.2s;
  }
- .mobile-overlay.open{
-  opacity:1;
-  visibility:visible;
- }
- .main{
-  margin:0;
-  width:100%;
-  padding:15px 12px 30px;
- }
- .top{
-  padding-left:47px;
-  margin-bottom:24px;
-  min-height:42px;
- }
+ .mobile-overlay.open{opacity:1;visibility:visible}
+ .main{margin:0;width:100%;padding:15px 12px 30px}
+ .top{padding-left:47px;margin-bottom:24px;min-height:42px}
  .top h2{font-size:17px}
  .status{font-size:10px;padding:8px}
  .mobile-menu{
-  display:block;
-  position:fixed;
-  top:15px;
-  left:12px;
-  z-index:20;
-  width:38px;
-  height:38px;
-  border:1px solid #334766;
-  border-radius:9px;
-  background:#1b2b49;
-  color:white;
-  font-size:18px;
+  display:block;position:fixed;top:15px;left:12px;z-index:20;
+  width:38px;height:38px;border:1px solid #334766;
+  border-radius:9px;background:#1b2b49;color:white;font-size:18px;
  }
  h1{font-size:23px}
  .grid{gap:9px;margin:17px 0}
@@ -295,8 +154,9 @@ td{
  .section-head h3{font-size:14px}
  .btn{padding:10px;font-size:11px}
  .formgrid{grid-template-columns:1fr}
- .table-wrap{margin-left:-2px;margin-right:-2px}
  th,td{padding:12px 9px}
+ .stock-list{grid-template-columns:1fr}
+ .stock-card{padding:14px}
 }
 </style>
 </head>
@@ -304,11 +164,8 @@ td{
 <body>
 <div class="layout">
 
-<button class="mobile-menu" id="menuButton"
- aria-label="Open navigation" onclick="toggleMenu()">☰</button>
-
-<div class="mobile-overlay" id="mobileOverlay"
- onclick="closeMenu()"></div>
+<button class="mobile-menu" id="menuButton" aria-label="Open navigation" onclick="toggleMenu()">☰</button>
+<div class="mobile-overlay" id="mobileOverlay" onclick="closeMenu()"></div>
 
 <aside class="sidebar" id="sidebar">
  <div class="brand">TRADE<span>PILOT</span></div>
@@ -316,7 +173,7 @@ td{
 
  <div class="navtitle">WORKSPACE</div>
  <button class="nav active" data-page="dashboard">◈ &nbsp; Dashboard</button>
- <button class="nav" data-page="scanner">⌕ &nbsp; AI Scanner</button>
+ <button class="nav" data-page="scanner">⌕ &nbsp; AI Scanner Pro</button>
  <button class="nav" data-page="orders">⇄ &nbsp; Place Order</button>
  <button class="nav" data-page="holdings">▤ &nbsp; Holdings</button>
  <button class="nav" data-page="history">◷ &nbsp; Trade History</button>
@@ -326,10 +183,7 @@ td{
  <button class="nav" data-page="settings">⚙ &nbsp; Settings</button>
 
  <div class="sidebar-bottom">
-  <div class="paper">
-   ● PAPER TRADING<br>
-   <small>Real money trading OFF</small>
-  </div>
+  <div class="paper">● PAPER TRADING<br><small>Real money trading OFF</small></div>
  </div>
 </aside>
 
@@ -337,7 +191,7 @@ td{
 
 <header class="top">
  <div>
-  <h2>TradePilot <span style="color:var(--blue)">AI</span></h2>
+  <h2>TradePilot <span style="color:var(--blue)">AI Pro</span></h2>
   <div class="sub">Your personal trading terminal</div>
  </div>
  <div class="status" id="connection">● Connecting...</div>
@@ -388,12 +242,8 @@ td{
  </div>
  <div class="card table-wrap">
   <table>
-   <thead><tr>
-    <th>SYMBOL</th><th>QUANTITY</th><th>AVG PRICE</th><th>INVESTED</th>
-   </tr></thead>
-   <tbody id="holdingsTable">
-    <tr><td colspan="4" class="empty">Loading...</td></tr>
-   </tbody>
+   <thead><tr><th>SYMBOL</th><th>QUANTITY</th><th>AVG PRICE</th><th>INVESTED</th></tr></thead>
+   <tbody id="holdingsTable"><tr><td colspan="4" class="empty">Loading...</td></tr></tbody>
   </table>
  </div>
 
@@ -403,12 +253,8 @@ td{
  </div>
  <div class="card table-wrap">
   <table>
-   <thead><tr>
-    <th>SYMBOL</th><th>TYPE</th><th>QTY</th><th>PRICE</th><th>DATE</th>
-   </tr></thead>
-   <tbody id="recentTable">
-    <tr><td colspan="5" class="empty">Loading...</td></tr>
-   </tbody>
+   <thead><tr><th>SYMBOL</th><th>TYPE</th><th>QTY</th><th>PRICE</th><th>DATE</th></tr></thead>
+   <tbody id="recentTable"><tr><td colspan="5" class="empty">Loading...</td></tr></tbody>
   </table>
  </div>
 
@@ -416,15 +262,13 @@ td{
   <h3>Market Scanner</h3>
   <button class="btn" onclick="showPage('scanner')">Open Scanner →</button>
  </div>
- <div class="notice">
-  Analyse NSE stocks using technical indicators. Scanner signals are for analysis only.
- </div>
+ <div class="notice">Analyse NSE stocks using technical indicators, rankings and risk estimates. Scanner signals are for analysis only.</div>
 </section>
 
-<!-- AI SCANNER -->
+<!-- SCANNER PRO -->
 <section id="scanner" class="section">
- <h1>AI Market Scanner</h1>
- <p class="muted">NSE stocks · Technical analysis · Daily candles</p>
+ <h1>AI Market Scanner Pro</h1>
+ <p class="muted">NSE stocks · Daily candles · Technical analysis · Rule-based intelligence</p>
 
  <div class="grid">
   <div class="card">
@@ -446,35 +290,35 @@ td{
  </div>
 
  <div class="section-head">
-  <h3>Scanner Results</h3>
-  <button class="btn" id="scanButton" onclick="runScanner()">
-   ↻ Refresh Scanner
-  </button>
+  <h3>Stock Rankings</h3>
+  <button class="btn" id="scanButton" onclick="runScanner()">↻ Refresh Scanner</button>
  </div>
 
- <div class="card table-wrap">
-  <table>
-   <thead><tr>
-    <th>STOCK</th>
-    <th>PRICE</th>
-    <th>RSI</th>
-    <th>EMA 20</th>
-    <th>EMA 50</th>
-    <th>MACD</th>
-    <th>SIGNAL</th>
-   </tr></thead>
-   <tbody id="scannerTable">
-    <tr><td colspan="7" class="empty">Press Refresh Scanner to load data</td></tr>
-   </tbody>
-  </table>
+ <div class="scanner-controls">
+  <button class="filter-btn active" data-filter="ALL" onclick="setFilter('ALL',this)">ALL</button>
+  <button class="filter-btn" data-filter="BUY" onclick="setFilter('BUY',this)">BUY</button>
+  <button class="filter-btn" data-filter="HOLD" onclick="setFilter('HOLD',this)">HOLD</button>
+  <button class="filter-btn" data-filter="SELL" onclick="setFilter('SELL',this)">SELL</button>
+  <label class="auto-control">
+   <input type="checkbox" id="autoRefresh">
+   Auto refresh · 5 min
+  </label>
  </div>
 
- <p id="scannerStatus" class="muted">Scanner ready.</p>
+ <div class="scanner-footer">
+  <span class="muted" id="scannerStatus">Scanner ready.</span>
+  <span class="muted" id="scannerErrors"></span>
+ </div>
 
- <div class="notice">
-  <b>Analysis only</b><br>
-  Signals use historical daily candles and technical indicators.
-  They are not guaranteed predictions. No automatic orders are placed.
+ <div id="scannerCards" class="stock-list">
+  <div class="card empty">Press Refresh Scanner to load stock analysis.</div>
+ </div>
+
+ <div class="notice" style="margin-top:16px">
+  <b>Scanner information</b><br>
+  Entry reference, stop-loss and targets are illustrative calculations from daily historical data.
+  They are not guaranteed prices or personalised recommendations. The scanner does not place orders.
+  Market data may be delayed.
  </div>
 </section>
 
@@ -495,22 +339,19 @@ td{
    </div>
    <div class="field">
     <label>PRICE (₹)</label>
-    <input id="price" type="number" min="0.01" step="0.01"
-     placeholder="Enter price">
+    <input id="price" type="number" min="0.01" step="0.01" placeholder="Enter price">
    </div>
   </div>
   <div class="actions">
    <button class="btn" onclick="placeOrder('buy')">BUY</button>
-   <button class="btn" style="background:#a93650"
-    onclick="placeOrder('sell')">SELL</button>
+   <button class="btn danger" onclick="placeOrder('sell')">SELL</button>
   </div>
   <p id="orderMessage" class="muted"></p>
  </div>
 
  <div class="notice" style="margin-top:15px;max-width:520px">
   <b>Paper Trading Protection</b><br>
-  All orders go to your simulated backend account.
-  Live brokerage execution is disabled.
+  All orders go to your simulated backend account. Live brokerage execution is disabled.
  </div>
 </section>
 
@@ -520,13 +361,8 @@ td{
  <p class="muted">Your current simulated positions</p>
  <div class="card table-wrap">
   <table>
-   <thead><tr>
-    <th>SYMBOL</th><th>QUANTITY</th>
-    <th>AVERAGE PRICE</th><th>INVESTED</th>
-   </tr></thead>
-   <tbody id="allHoldings">
-    <tr><td colspan="4" class="empty">Loading...</td></tr>
-   </tbody>
+   <thead><tr><th>SYMBOL</th><th>QUANTITY</th><th>AVERAGE PRICE</th><th>INVESTED</th></tr></thead>
+   <tbody id="allHoldings"><tr><td colspan="4" class="empty">Loading...</td></tr></tbody>
   </table>
  </div>
 </section>
@@ -537,13 +373,8 @@ td{
  <p class="muted">Your recorded paper orders</p>
  <div class="card table-wrap">
   <table>
-   <thead><tr>
-    <th>SYMBOL</th><th>SIDE</th><th>QTY</th>
-    <th>PRICE</th><th>TOTAL</th><th>DATE</th>
-   </tr></thead>
-   <tbody id="historyTable">
-    <tr><td colspan="6" class="empty">Loading...</td></tr>
-   </tbody>
+   <thead><tr><th>SYMBOL</th><th>SIDE</th><th>QTY</th><th>PRICE</th><th>TOTAL</th><th>DATE</th></tr></thead>
+   <tbody id="historyTable"><tr><td colspan="6" class="empty">Loading...</td></tr></tbody>
   </table>
  </div>
 </section>
@@ -563,9 +394,8 @@ td{
   </div>
  </div>
  <div class="notice">
-  Never risk money based only on unverified signals.
-  Risk limits, stop-loss automation and portfolio exposure analysis
-  are not yet implemented.
+  Stop-loss automation, position sizing and daily loss limits are not yet active.
+  Automatic trading remains disabled. These protections will be implemented and tested before enabling any automation.
  </div>
 </section>
 
@@ -578,9 +408,7 @@ td{
   <div class="muted">https://tradepilot-zv5u.onrender.com</div>
   <p>Account mode: <b class="green">PAPER TRADING</b></p>
   <p>Live trading: <b class="red">OFF</b></p>
-  <button class="btn secondary" onclick="refreshData()">
-   Refresh account data
-  </button>
+  <button class="btn secondary" onclick="refreshData()">Refresh account data</button>
  </div>
 </section>
 
@@ -590,18 +418,21 @@ td{
 <script>
 const API="https://tradepilot-zv5u.onrender.com";
 
-const money=n=>"₹"+Number(n||0).toLocaleString("en-IN",{
- minimumFractionDigits:2,
- maximumFractionDigits:2
-});
+let scannerResults=[];
+let scannerFilter="ALL";
+let scannerBusy=false;
+let autoScannerTimer=null;
+
+const money=n=>{
+ if(n===null||n===undefined||n==="")return "—";
+ return "₹"+Number(n).toLocaleString("en-IN",{
+  minimumFractionDigits:2,maximumFractionDigits:2
+ });
+};
 
 function escapeHTML(value){
  return String(value??"").replace(/[&<>"']/g,c=>({
-  "&":"&amp;",
-  "<":"&lt;",
-  ">":"&gt;",
-  '"':"&quot;",
-  "'":"&#39;"
+  "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"
  }[c]));
 }
 
@@ -618,9 +449,7 @@ async function post(path,data){
   body:JSON.stringify(data)
  });
  const result=await response.json();
- if(!response.ok){
-  throw new Error(result.detail||result.message||"Order failed");
- }
+ if(!response.ok)throw new Error(result.detail||result.message||"Order failed");
  return result;
 }
 
@@ -629,7 +458,6 @@ function toggleMenu(){
  document.getElementById("sidebar").classList.toggle("open");
  document.getElementById("mobileOverlay").classList.toggle("open");
 }
-
 function closeMenu(){
  document.getElementById("sidebar").classList.remove("open");
  document.getElementById("mobileOverlay").classList.remove("open");
@@ -640,26 +468,21 @@ function showPage(id){
  const page=document.getElementById(id);
  if(!page)return;
 
- document.querySelectorAll(".section").forEach(section=>{
-  section.classList.remove("active");
- });
-
+ document.querySelectorAll(".section").forEach(s=>s.classList.remove("active"));
  page.classList.add("active");
 
- document.querySelectorAll(".nav").forEach(button=>{
-  button.classList.toggle("active",button.dataset.page===id);
+ document.querySelectorAll(".nav").forEach(b=>{
+  b.classList.toggle("active",b.dataset.page===id);
  });
 
  closeMenu();
 
- if(id==="scanner")runScanner();
+ if(id==="scanner"&&scannerResults.length===0)runScanner();
  if(id==="dashboard"||id==="holdings"||id==="history")refreshData();
 }
 
 document.querySelectorAll(".nav").forEach(button=>{
- button.addEventListener("click",()=>{
-  showPage(button.dataset.page);
- });
+ button.addEventListener("click",()=>showPage(button.dataset.page));
 });
 
 /* HELPERS */
@@ -683,9 +506,7 @@ async function refreshData(){
 
  try{
   const [statusData,positionsData,tradesData]=await Promise.all([
-   get("/paper/status"),
-   get("/paper/positions"),
-   get("/paper/trades")
+   get("/paper/status"),get("/paper/positions"),get("/paper/trades")
   ]);
 
   const positions=positionsData.positions||[];
@@ -694,30 +515,23 @@ async function refreshData(){
   connection.textContent="● Backend Connected";
   connection.style.color="var(--green)";
 
-  const cash=Number(statusData.cash||0);
-  const invested=Number(statusData.invested||0);
   const pnl=Number(statusData.realized_pnl||0);
-
   document.getElementById("capital").textContent=money(statusData.capital);
-  document.getElementById("cash").textContent=money(cash);
-  document.getElementById("invested").textContent=money(invested);
+  document.getElementById("cash").textContent=money(statusData.cash);
+  document.getElementById("invested").textContent=money(statusData.invested);
 
   const pnlElement=document.getElementById("pnl");
   pnlElement.textContent=money(pnl);
   pnlElement.className="metric "+(pnl>=0?"green":"red");
 
-  document.getElementById("count").textContent=
-   statusData.open_positions??positions.length;
+  document.getElementById("count").textContent=statusData.open_positions??positions.length;
 
-  const holdingRows=rows(
-   positions.map(item=>`<tr>
-    <td><b>${escapeHTML(item.symbol)}</b></td>
-    <td>${escapeHTML(item.quantity)}</td>
-    <td>${money(item.average_price)}</td>
-    <td>${money(Number(item.quantity)*Number(item.average_price))}</td>
-   </tr>`),
-   4
-  );
+  const holdingRows=rows(positions.map(item=>`<tr>
+   <td><b>${escapeHTML(item.symbol)}</b></td>
+   <td>${escapeHTML(item.quantity)}</td>
+   <td>${money(item.average_price)}</td>
+   <td>${money(Number(item.quantity)*Number(item.average_price))}</td>
+  </tr>`),4);
 
   document.getElementById("holdingsTable").innerHTML=holdingRows;
   document.getElementById("allHoldings").innerHTML=holdingRows;
@@ -750,76 +564,152 @@ async function refreshData(){
  }
 }
 
-/* STOCK SCANNER */
+/* SCANNER FILTER */
+function setFilter(filter,button){
+ scannerFilter=filter;
+ document.querySelectorAll(".filter-btn").forEach(b=>b.classList.remove("active"));
+ button.classList.add("active");
+ renderScannerCards();
+}
+
+/* SCANNER CARD RENDER */
+function renderScannerCards(){
+ const container=document.getElementById("scannerCards");
+
+ const filtered=scannerResults.filter(item=>
+  scannerFilter==="ALL"||item.signal===scannerFilter
+ );
+
+ if(!filtered.length){
+  container.innerHTML='<div class="card empty">No stocks in this category.</div>';
+  return;
+ }
+
+ container.innerHTML=filtered.map(item=>{
+  const signal=["BUY","SELL","HOLD"].includes(item.signal)?item.signal:"HOLD";
+  const score=Math.max(0,Math.min(100,Number(item.score)||0));
+  const rank=item.rank??"—";
+
+  const rr1=item.risk_reward_1||"—";
+  const rr2=item.risk_reward_2||"—";
+
+  return `
+  <article class="stock-card">
+   <div class="stock-top">
+    <div>
+     <div class="stock-name">${escapeHTML(item.symbol)}</div>
+     <div class="stock-rank">RANK #${escapeHTML(rank)} · NSE</div>
+    </div>
+    <span class="signal ${signal}">${signal}</span>
+   </div>
+
+   <div class="stock-top" style="margin-top:13px">
+    <div class="stock-price">${money(item.price)}</div>
+    <div class="stock-score">${score}/100</div>
+   </div>
+
+   <div class="score-track">
+    <div class="score-fill" style="width:${score}%"></div>
+   </div>
+
+   <div class="level-grid">
+    <div class="level">
+     <div class="level-label">ENTRY REFERENCE</div>
+     <div class="level-value">${money(item.entry_reference)}</div>
+    </div>
+    <div class="level">
+     <div class="level-label">STOP LOSS</div>
+     <div class="level-value red">${money(item.stop_loss)}</div>
+    </div>
+    <div class="level">
+     <div class="level-label">TARGET 1 · ${escapeHTML(rr1)}</div>
+     <div class="level-value green">${money(item.target_1)}</div>
+    </div>
+    <div class="level">
+     <div class="level-label">TARGET 2 · ${escapeHTML(rr2)}</div>
+     <div class="level-value green">${money(item.target_2)}</div>
+    </div>
+   </div>
+
+   <div class="stock-indicators">
+    <span class="indicator">RSI ${escapeHTML(item.rsi??"—")}</span>
+    <span class="indicator">EMA20 ${money(item.ema20)}</span>
+    <span class="indicator">EMA50 ${money(item.ema50)}</span>
+    <span class="indicator">MACD ${escapeHTML(item.macd??"—")}</span>
+   </div>
+
+   <details class="stock-details">
+    <summary>View analysis explanation</summary>
+    <p><b>Signal:</b> ${escapeHTML(item.reason||"No explanation available")}</p>
+    <p><b>Technical analysis:</b> ${escapeHTML(item.ai_explanation||"Not available")}</p>
+    <p><b>Analysis engine:</b> ${escapeHTML(item.analysis_engine||"Technical rules")}</p>
+   </details>
+  </article>`;
+ }).join("");
+}
+
+/* SCANNER */
 async function runScanner(){
+ if(scannerBusy)return;
+ scannerBusy=true;
+
  const button=document.getElementById("scanButton");
  const status=document.getElementById("scannerStatus");
- const table=document.getElementById("scannerTable");
-
- if(button.disabled)return;
+ const errors=document.getElementById("scannerErrors");
 
  button.disabled=true;
  button.textContent="Scanning...";
- status.textContent="Fetching stock analysis...";
-
- table.innerHTML=
-  '<tr><td colspan="7" class="empty">Scanning stocks...</td></tr>';
+ status.textContent="Fetching NSE stock analysis...";
+ errors.textContent="";
 
  try{
   const data=await get("/scanner");
-  const results=data.results||[];
+  scannerResults=data.results||[];
 
-  const buys=results.filter(item=>item.signal==="BUY").length;
-  const holds=results.filter(item=>item.signal==="HOLD").length;
-  const sells=results.filter(item=>item.signal==="SELL").length;
+  document.getElementById("buyCount").textContent=data.buy_signals??
+   scannerResults.filter(x=>x.signal==="BUY").length;
+  document.getElementById("holdCount").textContent=data.hold_signals??
+   scannerResults.filter(x=>x.signal==="HOLD").length;
+  document.getElementById("sellCount").textContent=data.sell_signals??
+   scannerResults.filter(x=>x.signal==="SELL").length;
+  document.getElementById("scanCount").textContent=data.total_scanned??scannerResults.length;
 
-  document.getElementById("buyCount").textContent=buys;
-  document.getElementById("holdCount").textContent=holds;
-  document.getElementById("sellCount").textContent=sells;
-  document.getElementById("scanCount").textContent=
-   data.total_scanned??results.length;
+  renderScannerCards();
 
-  if(!results.length){
-   table.innerHTML=
-    '<tr><td colspan="7" class="empty">No stock data available</td></tr>';
-  }else{
-   table.innerHTML=results.map(item=>{
-    const signal=["BUY","SELL","HOLD"].includes(item.signal)
-     ?item.signal:"HOLD";
-
-    return `<tr>
-     <td><b>${escapeHTML(item.symbol||"—")}</b></td>
-     <td>${money(item.price)}</td>
-     <td>${item.rsi??"—"}</td>
-     <td>${item.ema20!=null?money(item.ema20):"—"}</td>
-     <td>${item.ema50!=null?money(item.ema50):"—"}</td>
-     <td>${item.macd!=null?Number(item.macd).toFixed(2):"—"}</td>
-     <td><span class="signal ${signal}">${signal}</span></td>
-    </tr>`;
-   }).join("");
-  }
-
-  const errors=results.filter(item=>item.signal==="ERROR").length;
-
-  status.textContent=
-   "Last updated: "+new Date().toLocaleString("en-IN")+
-   " · "+errors+" data errors";
+  status.textContent="Last updated: "+new Date().toLocaleString("en-IN");
+  errors.textContent=(data.data_errors??0)+" data errors";
 
  }catch(error){
-  table.innerHTML=
-   `<tr><td colspan="7" class="empty">Scanner error: ${escapeHTML(error.message)}</td></tr>`;
-  status.textContent="Could not load scanner data. Check backend connection.";
+  status.textContent="Scanner error: "+error.message;
+  document.getElementById("scannerCards").innerHTML=
+   `<div class="card empty">Could not load scanner data: ${escapeHTML(error.message)}</div>`;
   console.error("Scanner error:",error);
  }finally{
+  scannerBusy=false;
   button.disabled=false;
   button.textContent="↻ Refresh Scanner";
  }
 }
 
+/* AUTO SCANNER REFRESH */
+document.getElementById("autoRefresh").addEventListener("change",function(){
+ if(this.checked){
+  autoScannerTimer=setInterval(()=>{
+   if(document.getElementById("scanner").classList.contains("active")){
+    runScanner();
+   }
+  },300000);
+  document.getElementById("scannerStatus").textContent="Auto refresh enabled · Every 5 minutes";
+ }else{
+  if(autoScannerTimer)clearInterval(autoScannerTimer);
+  autoScannerTimer=null;
+  document.getElementById("scannerStatus").textContent="Auto refresh disabled";
+ }
+});
+
 /* PAPER ORDER */
 async function placeOrder(side){
  const message=document.getElementById("orderMessage");
-
  const symbol=document.getElementById("symbol").value.trim().toUpperCase();
  const quantity=Number(document.getElementById("quantity").value);
  const price=Number(document.getElementById("price").value);
@@ -833,16 +723,9 @@ async function placeOrder(side){
 
  try{
   message.textContent="Submitting paper order...";
-
-  const result=await post("/paper/"+side,{
-   symbol,
-   quantity,
-   price
-  });
-
+  const result=await post("/paper/"+side,{symbol,quantity,price});
   message.textContent=result.message||"Paper order successful.";
   await refreshData();
-
  }catch(error){
   message.textContent="Error: "+error.message;
  }
