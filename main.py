@@ -38,3 +38,11 @@ def paper_analyze(request: AnalysisRequest):
         for candle in request.candles
     ]
     return analyze_market(candles)
+
+@app.get("/paper/test")
+def paper_test():
+    candles = [
+        {"close": 100 + i}
+        for i in range(25)
+    ]
+    return analyze_market(candles)
