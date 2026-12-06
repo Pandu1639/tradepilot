@@ -1,8 +1,12 @@
 
+import os
+from datetime import datetime, timezone
+from decimal import Decimal
+
+import psycopg
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
-from datetime import datetime, timezone
 
 app = FastAPI(title="TradePilot AI")
 
@@ -14,158 +18,269 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-INITIAL_CAPITAL = 1000.0
+DATABASE_URL = os.getenv("DATABASE_URL")
+INITIAL_CAPITAL = Decimal("1000.00")
 
-cash = INITIAL_CAPITAL
-realized_pnl = 0.0
-positions = {}
-trades = []
+
+def get_db():
+    if not DATABASE_URL:
+        raise RuntimeError("DATABASE_URL is not configured")
+    return psycopg.connect(DATABASE_URL)
+
+
+def initialize_db():
+    with get_db() as conn:
+        conn.execute("""
+            INSERT INTO paper_accounts
+                (id, initial_capital, cash, realized_pnl)
+            VALUES (1, 1000, 1000, 0)
+            ON CONFLICT (id) DO NOTHING
+        """)
+
+
+@app.on_event("startup")
+def startup():
+    initialize_db()
+
 
 class Order(BaseModel):
     symbol: str = Field(min_length=1, max_length=20)
     quantity: int = Field(gt=0, le=100000)
-    price: float = Field(gt=0, le=10000000)
+    price: Decimal = Field(gt=0, le=10000000)
+
 
 @app.get("/")
 def home():
-    return {
-        "app": "TradePilot AI",
-        "status": "running"
-    }
+    return {"app": "TradePilot AI", "status": "running"}
+
 
 @app.get("/health")
 def health():
     return {"status": "healthy"}
 
+
 @app.get("/paper/status")
 def paper_status():
-    invested = sum(
-        p["quantity"] * p["average_price"]
-        for p in positions.values()
-    )
+    with get_db() as conn:
+        account = conn.execute("""
+            SELECT initial_capital, cash, realized_pnl
+            FROM paper_accounts WHERE id = 1
+        """).fetchone()
 
-    return {
-        "capital": INITIAL_CAPITAL,
-        "cash": round(cash, 2),
-        "invested": round(invested, 2),
-        "realized_pnl": round(realized_pnl, 2),
-        "open_positions": len(positions),
-        "mode": "PAPER",
-        "live_trading": False
-    }
+        if not account:
+            raise HTTPException(500, "Paper account not initialized")
+
+        invested = conn.execute("""
+            SELECT COALESCE(SUM(quantity * average_price), 0)
+            FROM paper_positions
+        """).fetchone()[0]
+
+        return {
+            "capital": float(account[0]),
+            "cash": float(account[1]),
+            "invested": float(invested),
+            "realized_pnl": float(account[2]),
+            "open_positions": conn.execute(
+                "SELECT COUNT(*) FROM paper_positions"
+            ).fetchone()[0],
+            "mode": "PAPER",
+            "live_trading": False
+        }
+
 
 @app.get("/paper/positions")
 def get_positions():
-    return {
-        "positions": list(positions.values())
-    }
+    with get_db() as conn:
+        rows = conn.execute("""
+            SELECT symbol, quantity, average_price
+            FROM paper_positions ORDER BY symbol
+        """).fetchall()
+
+        return {
+            "positions": [
+                {
+                    "symbol": r[0],
+                    "quantity": r[1],
+                    "average_price": float(r[2])
+                }
+                for r in rows
+            ]
+        }
+
 
 @app.get("/paper/trades")
 def get_trades():
-    return {
-        "trades": trades
-    }
+    with get_db() as conn:
+        rows = conn.execute("""
+            SELECT symbol, side, quantity, price, total,
+                   realized_pnl, created_at
+            FROM paper_trades
+            ORDER BY id DESC LIMIT 200
+        """).fetchall()
+
+        return {
+            "trades": [
+                {
+                    "symbol": r[0],
+                    "side": r[1],
+                    "quantity": r[2],
+                    "price": float(r[3]),
+                    "total": float(r[4]),
+                    "realized_pnl": float(r[5] or 0),
+                    "time": r[6].isoformat(),
+                    "mode": "PAPER"
+                }
+                for r in rows
+            ]
+        }
+
 
 @app.post("/paper/buy")
 def paper_buy(order: Order):
-    global cash
+    symbol = order.symbol.strip().upper()
 
-    symbol = order.symbol.upper().strip()
+    if not symbol:
+        raise HTTPException(400, "Invalid symbol")
+
     cost = order.quantity * order.price
 
-    if cost > cash:
-        raise HTTPException(
-            status_code=400,
-            detail="Insufficient virtual cash"
-        )
+    with get_db() as conn:
+        account = conn.execute("""
+            SELECT cash FROM paper_accounts
+            WHERE id = 1 FOR UPDATE
+        """).fetchone()
 
-    old = positions.get(symbol)
+        if not account:
+            raise HTTPException(500, "Paper account not initialized")
 
-    if old:
-        new_quantity = old["quantity"] + order.quantity
-        new_average = (
-            old["quantity"] * old["average_price"] + cost
-        ) / new_quantity
-    else:
-        new_quantity = order.quantity
-        new_average = order.price
+        cash = account[0]
 
-    positions[symbol] = {
-        "symbol": symbol,
-        "quantity": new_quantity,
-        "average_price": round(new_average, 2)
-    }
+        if cost > cash:
+            raise HTTPException(400, "Insufficient virtual cash")
 
-    cash -= cost
+        old = conn.execute("""
+            SELECT quantity, average_price
+            FROM paper_positions
+            WHERE symbol = %s FOR UPDATE
+        """, (symbol,)).fetchone()
 
-    trade = {
-        "symbol": symbol,
-        "side": "BUY",
-        "quantity": order.quantity,
-        "price": order.price,
-        "total": round(cost, 2),
-        "time": datetime.now(timezone.utc).isoformat(),
-        "mode": "PAPER"
-    }
+        if old:
+            old_qty, old_avg = old
+            new_qty = old_qty + order.quantity
+            new_avg = (
+                old_qty * old_avg + cost
+            ) / new_qty
 
-    trades.insert(0, trade)
+            conn.execute("""
+                UPDATE paper_positions
+                SET quantity = %s, average_price = %s,
+                    updated_at = NOW()
+                WHERE symbol = %s
+            """, (new_qty, new_avg, symbol))
+        else:
+            new_qty = order.quantity
+            new_avg = order.price
 
-    return {
-        "message": "Paper BUY successful",
-        "trade": trade,
-        "cash": round(cash, 2)
-    }
+            conn.execute("""
+                INSERT INTO paper_positions
+                    (symbol, quantity, average_price)
+                VALUES (%s, %s, %s)
+            """, (symbol, new_qty, new_avg))
+
+        new_cash = cash - cost
+
+        conn.execute("""
+            UPDATE paper_accounts
+            SET cash = %s, updated_at = NOW()
+            WHERE id = 1
+        """, (new_cash,))
+
+        conn.execute("""
+            INSERT INTO paper_trades
+                (symbol, side, quantity, price, total)
+            VALUES (%s, 'BUY', %s, %s, %s)
+        """, (symbol, order.quantity, order.price, cost))
+
+        return {
+            "message": "Paper BUY successful",
+            "symbol": symbol,
+            "quantity": order.quantity,
+            "price": float(order.price),
+            "cash": float(new_cash),
+            "mode": "PAPER"
+        }
+
 
 @app.post("/paper/sell")
 def paper_sell(order: Order):
-    global cash, realized_pnl
+    symbol = order.symbol.strip().upper()
 
-    symbol = order.symbol.upper().strip()
-    position = positions.get(symbol)
+    with get_db() as conn:
+        account = conn.execute("""
+            SELECT cash, realized_pnl
+            FROM paper_accounts
+            WHERE id = 1 FOR UPDATE
+        """).fetchone()
 
-    if not position or order.quantity > position["quantity"]:
-        raise HTTPException(
-            status_code=400,
-            detail="Insufficient virtual shares"
-        )
+        if not account:
+            raise HTTPException(500, "Paper account not initialized")
 
-    proceeds = order.quantity * order.price
-    profit = (
-        order.price - position["average_price"]
-    ) * order.quantity
+        position = conn.execute("""
+            SELECT quantity, average_price
+            FROM paper_positions
+            WHERE symbol = %s FOR UPDATE
+        """, (symbol,)).fetchone()
 
-    cash += proceeds
-    realized_pnl += profit
+        if not position or order.quantity > position[0]:
+            raise HTTPException(400, "Insufficient virtual shares")
 
-    position["quantity"] -= order.quantity
+        old_qty, average_price = position
+        proceeds = order.quantity * order.price
+        profit = (order.price - average_price) * order.quantity
 
-    if position["quantity"] == 0:
-        del positions[symbol]
+        new_cash = account[0] + proceeds
+        new_pnl = account[1] + profit
+        remaining = old_qty - order.quantity
 
-    trade = {
-        "symbol": symbol,
-        "side": "SELL",
-        "quantity": order.quantity,
-        "price": order.price,
-        "total": round(proceeds, 2),
-        "realized_pnl": round(profit, 2),
-        "time": datetime.now(timezone.utc).isoformat(),
-        "mode": "PAPER"
-    }
+        if remaining == 0:
+            conn.execute("""
+                DELETE FROM paper_positions WHERE symbol = %s
+            """, (symbol,))
+        else:
+            conn.execute("""
+                UPDATE paper_positions
+                SET quantity = %s, updated_at = NOW()
+                WHERE symbol = %s
+            """, (remaining, symbol))
 
-    trades.insert(0, trade)
+        conn.execute("""
+            UPDATE paper_accounts
+            SET cash = %s, realized_pnl = %s,
+                updated_at = NOW()
+            WHERE id = 1
+        """, (new_cash, new_pnl))
 
-    return {
-        "message": "Paper SELL successful",
-        "trade": trade,
-        "cash": round(cash, 2),
-        "realized_pnl": round(realized_pnl, 2)
-    }
+        conn.execute("""
+            INSERT INTO paper_trades
+                (symbol, side, quantity, price, total, realized_pnl)
+            VALUES (%s, 'SELL', %s, %s, %s, %s)
+        """, (symbol, order.quantity, order.price, proceeds, profit))
+
+        return {
+            "message": "Paper SELL successful",
+            "symbol": symbol,
+            "quantity": order.quantity,
+            "price": float(order.price),
+            "realized_pnl": float(profit),
+            "cash": float(new_cash),
+            "mode": "PAPER"
+        }
+
 
 @app.get("/paper/test")
 def paper_test():
     return {
         "signal": "WAIT",
-        "reason": "Paper trading engine ready",
+        "reason": "Persistent paper trading engine ready",
         "mode": "PAPER"
     }
