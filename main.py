@@ -284,8 +284,9 @@ def paper_test():
         "reason": "Persistent paper trading engine ready",
         "mode": "PAPER"
     }
+
 # ==============================
-# TRADEPILOT STOCK SCANNER
+# TRADEPILOT AI STOCK SCANNER PRO
 # ==============================
 
 import yfinance as yf
@@ -302,7 +303,6 @@ DEFAULT_STOCKS = [
 
 def calculate_rsi(series, period=14):
     delta = series.diff()
-
     gain = delta.clip(lower=0)
     loss = -delta.clip(upper=0)
 
@@ -322,9 +322,119 @@ def calculate_rsi(series, period=14):
     return 100 - (100 / (1 + rs))
 
 
+def calculate_score(price, ema20, ema50, macd, signal_line, rsi):
+    score = 0
+
+    if price > ema20:
+        score += 25
+
+    if ema20 > ema50:
+        score += 25
+
+    if macd > signal_line:
+        score += 20
+
+    if 50 <= rsi <= 70:
+        score += 20
+    elif 40 <= rsi < 50:
+        score += 10
+
+    if price > ema20 and macd > signal_line:
+        score += 10
+
+    return min(score, 100)
+
+
+def build_trade_levels(price, ema20, signal):
+    if signal == "BUY":
+        entry = price
+        stop = max(price * 0.98, ema20 * 0.99)
+        risk = entry - stop
+
+        if risk <= 0:
+            return {}
+
+        return {
+            "entry_reference": round(entry, 2),
+            "stop_loss": round(stop, 2),
+            "target_1": round(entry + (risk * 2), 2),
+            "target_2": round(entry + (risk * 3), 2),
+            "risk_reward_1": "1:2",
+            "risk_reward_2": "1:3"
+        }
+
+    if signal == "SELL":
+        entry = price
+        stop = min(price * 1.02, ema20 * 1.01)
+        risk = stop - entry
+
+        if risk <= 0:
+            return {}
+
+        return {
+            "entry_reference": round(entry, 2),
+            "stop_loss": round(stop, 2),
+            "target_1": round(entry - (risk * 2), 2),
+            "target_2": round(entry - (risk * 3), 2),
+            "risk_reward_1": "1:2",
+            "risk_reward_2": "1:3"
+        }
+
+    return {
+        "entry_reference": None,
+        "stop_loss": None,
+        "target_1": None,
+        "target_2": None,
+        "risk_reward_1": None,
+        "risk_reward_2": None
+    }
+
+
+def generate_ai_explanation(signal, score, rsi, price, ema20, ema50, macd, signal_line):
+    reasons = []
+
+    if price > ema20:
+        reasons.append("Price above EMA20")
+    else:
+        reasons.append("Price below EMA20")
+
+    if ema20 > ema50:
+        reasons.append("Short-term trend is bullish")
+    else:
+        reasons.append("Short-term trend is bearish")
+
+    if macd > signal_line:
+        reasons.append("MACD momentum is positive")
+    else:
+        reasons.append("MACD momentum is negative")
+
+    if rsi >= 70:
+        reasons.append("RSI indicates overbought conditions")
+    elif rsi <= 30:
+        reasons.append("RSI indicates oversold conditions")
+    else:
+        reasons.append("RSI is in a moderate range")
+
+    summary = "; ".join(reasons)
+
+    if signal == "BUY":
+        decision = "Bullish conditions detected. Review entry and risk levels before any paper trade."
+    elif signal == "SELL":
+        decision = "Bearish conditions detected. Review existing holdings and risk levels."
+    else:
+        decision = "Mixed or insufficient confirmation. Waiting for a clearer setup."
+
+    return {
+        "summary": summary,
+        "decision": decision,
+        "engine": "Rule-based AI analysis"
+    }
+
+
 @app.get("/scanner")
 def stock_scanner():
     results = []
+    errors = 0
 
     for symbol in DEFAULT_STOCKS:
         try:
@@ -340,6 +450,7 @@ def stock_scanner():
             )
 
             if df.empty or len(df) < 60:
+                errors += 1
                 continue
 
             close = df["Close"]
@@ -350,11 +461,11 @@ def stock_scanner():
             close = close.dropna()
 
             if len(close) < 60:
+                errors += 1
                 continue
 
             ema20 = close.ewm(span=20, adjust=False).mean()
             ema50 = close.ewm(span=50, adjust=False).mean()
-
             rsi = calculate_rsi(close)
 
             macd = (
@@ -368,15 +479,19 @@ def stock_scanner():
 
             price = float(close.iloc[-1])
             current_rsi = float(rsi.iloc[-1])
-
             current_macd = float(macd.iloc[-1])
             current_signal = float(signal_line.iloc[-1])
-
             current_ema20 = float(ema20.iloc[-1])
             current_ema50 = float(ema50.iloc[-1])
 
+            if not all(pd.notna(x) for x in [
+                price, current_rsi, current_macd,
+                current_signal, current_ema20, current_ema50
+            ]):
+                errors += 1
+                continue
+
             signal = "HOLD"
-            reason = "No clear trend"
 
             if (
                 price > current_ema20 > current_ema50
@@ -384,7 +499,6 @@ def stock_scanner():
                 and 50 < current_rsi < 70
             ):
                 signal = "BUY"
-                reason = "Bullish EMA, MACD and RSI confirmation"
 
             elif (
                 price < current_ema20 < current_ema50
@@ -392,7 +506,32 @@ def stock_scanner():
                 and current_rsi < 50
             ):
                 signal = "SELL"
-                reason = "Bearish EMA, MACD and RSI confirmation"
+
+            score = calculate_score(
+                price,
+                current_ema20,
+                current_ema50,
+                current_macd,
+                current_signal,
+                current_rsi
+            )
+
+            levels = build_trade_levels(
+                price,
+                current_ema20,
+                signal
+            )
+
+            explanation = generate_ai_explanation(
+                signal,
+                score,
+                current_rsi,
+                price,
+                current_ema20,
+                current_ema50,
+                current_macd,
+                current_signal
+            )
 
             results.append({
                 "symbol": symbol,
@@ -401,20 +540,41 @@ def stock_scanner():
                 "ema20": round(current_ema20, 2),
                 "ema50": round(current_ema50, 2),
                 "macd": round(current_macd, 2),
+                "macd_signal": round(current_signal, 2),
                 "signal": signal,
-                "reason": reason
+                "score": score,
+                **levels,
+                "reason": explanation["decision"],
+                "ai_explanation": explanation["summary"],
+                "analysis_engine": explanation["engine"]
             })
 
-        except Exception as e:
-            results.append({
-                "symbol": symbol,
-                "signal": "ERROR",
-                "reason": str(e)
-            })
+        except Exception:
+            errors += 1
+            continue
+
+    # Highest scoring stocks first
+    results.sort(
+        key=lambda item: item["score"],
+        reverse=True
+    )
+
+    for index, item in enumerate(results, start=1):
+        item["rank"] = index
+
+    buy_count = sum(1 for x in results if x["signal"] == "BUY")
+    hold_count = sum(1 for x in results if x["signal"] == "HOLD")
+    sell_count = sum(1 for x in results if x["signal"] == "SELL")
 
     return {
-        "scanner": "TradePilot AI",
+        "scanner": "TradePilot AI Pro",
         "mode": "ANALYSIS_ONLY",
+        "live_trading": False,
         "total_scanned": len(results),
-        "results": results
+        "data_errors": errors,
+        "buy_signals": buy_count,
+        "hold_signals": hold_count,
+        "sell_signals": sell_count,
+        "results": results,
+        "disclaimer": "Technical analysis estimates only. Not guaranteed trading advice. Paper testing recommended."
     }
