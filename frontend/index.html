@@ -236,7 +236,9 @@ function rows(list,cols){
 async function refreshData(){
  const connection=document.getElementById("connection");
  try{
-  const [s,p,t]=await Promise.all([get("/paper/status"),get("/paper/positions"),get("/paper/trades")]);
+  const [s,pData,tData]=await Promise.all([get("/paper/status"),get("/paper/positions"),get("/paper/trades")]);
+const p=pData.positions||[];
+const t=tData.trades||[];
   connection.textContent="● Backend Connected";
   const cash=Number(s.cash||0),invested=Number(s.invested||0);
   document.getElementById("capital").textContent=money(s.capital);
