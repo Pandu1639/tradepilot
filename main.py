@@ -578,3 +578,278 @@ def stock_scanner():
         "results": results,
         "disclaimer": "Technical analysis estimates only. Not guaranteed trading advice. Paper testing recommended."
     }
+
+# ==========================================
+# TRADEPILOT RISK MANAGER + PAPER AUTO ENGINE
+# ==========================================
+
+from math import floor
+
+
+def ensure_auto_tables():
+    with get_db() as conn:
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS paper_auto_settings (
+                id INTEGER PRIMARY KEY,
+                enabled BOOLEAN NOT NULL DEFAULT FALSE,
+                max_daily_buys INTEGER NOT NULL DEFAULT 5,
+                max_open_positions INTEGER NOT NULL DEFAULT 1,
+                daily_loss_limit NUMERIC NOT NULL DEFAULT 20,
+                max_trade_risk NUMERIC NOT NULL DEFAULT 10,
+                updated_at TIMESTAMPTZ DEFAULT NOW()
+            )
+        """)
+        conn.execute("""
+            INSERT INTO paper_auto_settings (id)
+            VALUES (1)
+            ON CONFLICT (id) DO NOTHING
+        """)
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS paper_auto_positions (
+                symbol TEXT PRIMARY KEY,
+                quantity INTEGER NOT NULL,
+                stop_loss NUMERIC NOT NULL,
+                target_price NUMERIC NOT NULL,
+                entry_price NUMERIC NOT NULL,
+                created_at TIMESTAMPTZ DEFAULT NOW()
+            )
+        """)
+
+
+class AutoSettingsUpdate(BaseModel):
+    enabled: bool
+
+
+def get_risk_snapshot(conn):
+    settings = conn.execute("""
+        SELECT enabled, max_daily_buys, max_open_positions,
+               daily_loss_limit, max_trade_risk
+        FROM paper_auto_settings WHERE id = 1
+    """).fetchone()
+
+    daily_buys = conn.execute("""
+        SELECT COUNT(*)
+        FROM paper_trades
+        WHERE side = 'BUY'
+          AND (created_at AT TIME ZONE 'Asia/Kolkata')::date =
+              (NOW() AT TIME ZONE 'Asia/Kolkata')::date
+    """).fetchone()[0]
+
+    daily_pnl = conn.execute("""
+        SELECT COALESCE(SUM(realized_pnl), 0)
+        FROM paper_trades
+        WHERE side = 'SELL'
+          AND (created_at AT TIME ZONE 'Asia/Kolkata')::date =
+              (NOW() AT TIME ZONE 'Asia/Kolkata')::date
+    """).fetchone()[0]
+
+    open_positions = conn.execute("""
+        SELECT COUNT(*) FROM paper_positions
+    """).fetchone()[0]
+
+    return {
+        "auto_enabled": settings[0],
+        "max_daily_buys": settings[1],
+        "max_open_positions": settings[2],
+        "daily_loss_limit": float(settings[3]),
+        "max_trade_risk": float(settings[4]),
+        "daily_buy_entries": daily_buys,
+        "daily_realized_pnl": float(daily_pnl),
+        "open_positions": open_positions,
+        "remaining_buy_entries": max(0, settings[1] - daily_buys),
+        "mode": "PAPER",
+        "live_trading": False
+    }
+
+
+@app.get("/risk/status")
+def risk_status():
+    ensure_auto_tables()
+    with get_db() as conn:
+        return get_risk_snapshot(conn)
+
+
+@app.get("/paper/auto/settings")
+def get_auto_settings():
+    ensure_auto_tables()
+    with get_db() as conn:
+        return get_risk_snapshot(conn)
+
+
+@app.post("/paper/auto/settings")
+def update_auto_settings(data: AutoSettingsUpdate):
+    ensure_auto_tables()
+    with get_db() as conn:
+        conn.execute("""
+            UPDATE paper_auto_settings
+            SET enabled = %s, updated_at = NOW()
+            WHERE id = 1
+        """, (data.enabled,))
+        result = get_risk_snapshot(conn)
+
+    return {
+        "message": "Paper Auto Engine enabled" if data.enabled
+                   else "Paper Auto Engine stopped",
+        **result
+    }
+
+
+@app.post("/paper/auto/run")
+def run_paper_auto_engine():
+    ensure_auto_tables()
+
+    # Scanner uses daily historical candles, not live intraday prices.
+    scan = stock_scanner()
+    market_data = {
+        item["symbol"]: item
+        for item in scan["results"]
+        if item.get("price") is not None
+    }
+
+    actions = []
+
+    # Serialize engine runs to reduce duplicate order risk.
+    with get_db() as conn:
+        conn.execute("SELECT pg_advisory_xact_lock(782341)")
+        risk = get_risk_snapshot(conn)
+
+        if not risk["auto_enabled"]:
+            return {
+                "message": "Auto engine is OFF",
+                "actions": [],
+                "risk": risk
+            }
+
+        # Manage only positions opened by this auto engine.
+        managed = conn.execute("""
+            SELECT symbol, quantity, stop_loss, target_price
+            FROM paper_auto_positions
+        """).fetchall()
+
+        for symbol, quantity, stop, target in managed:
+            item = market_data.get(symbol)
+            if not item:
+                continue
+
+            price = Decimal(str(item["price"]))
+            exit_reason = None
+
+            if price <= stop:
+                exit_reason = "STOP_LOSS"
+            elif price >= target:
+                exit_reason = "TARGET"
+            elif item.get("signal") == "SELL":
+                exit_reason = "SELL_SIGNAL"
+
+            if exit_reason:
+                # Exit at the scanner's reported daily close reference.
+                paper_sell(Order(
+                    symbol=symbol,
+                    quantity=quantity,
+                    price=price
+                ))
+                conn.execute("""
+                    DELETE FROM paper_auto_positions
+                    WHERE symbol = %s
+                """, (symbol,))
+                actions.append({
+                    "symbol": symbol,
+                    "action": "PAPER_SELL",
+                    "reason": exit_reason,
+                    "reference_price": float(price)
+                })
+
+        # Refresh limits after exits.
+        risk = get_risk_snapshot(conn)
+
+        if risk["daily_realized_pnl"] <= -risk["daily_loss_limit"]:
+            return {
+                "message": "Daily loss limit reached. New BUY entries blocked.",
+                "actions": actions,
+                "risk": risk
+            }
+
+        if risk["daily_buy_entries"] >= risk["max_daily_buys"]:
+            return {
+                "message": "Daily BUY entry limit reached.",
+                "actions": actions,
+                "risk": risk
+            }
+
+        if risk["open_positions"] >= risk["max_open_positions"]:
+            return {
+                "message": "Maximum open positions reached.",
+                "actions": actions,
+                "risk": risk
+            }
+
+        # Select the highest-scoring eligible BUY signal.
+        candidates = sorted(
+            [
+                item for item in market_data.values()
+                if item.get("signal") == "BUY"
+                and item.get("score", 0) >= 80
+                and item.get("stop_loss") is not None
+                and item.get("target_1") is not None
+            ],
+            key=lambda x: x.get("score", 0),
+            reverse=True
+        )
+
+        for item in candidates:
+            symbol = item["symbol"]
+            entry = Decimal(str(item["price"]))
+            stop = Decimal(str(item["stop_loss"]))
+            target = Decimal(str(item["target_1"]))
+            risk_per_share = entry - stop
+
+            if risk_per_share <= 0:
+                continue
+
+            account = conn.execute("""
+                SELECT cash FROM paper_accounts
+                WHERE id = 1
+            """).fetchone()
+
+            cash = Decimal(str(account[0]))
+            risk_budget = Decimal(str(risk["max_trade_risk"]))
+
+            quantity_by_risk = floor(
+                float(risk_budget / risk_per_share)
+            )
+            quantity_by_cash = floor(float(cash / entry))
+            quantity = min(quantity_by_risk, quantity_by_cash)
+
+            if quantity < 1:
+                continue
+
+            paper_buy(Order(
+                symbol=symbol,
+                quantity=quantity,
+                price=entry
+            ))
+
+            conn.execute("""
+                INSERT INTO paper_auto_positions
+                    (symbol, quantity, stop_loss, target_price, entry_price)
+                VALUES (%s, %s, %s, %s, %s)
+                ON CONFLICT (symbol) DO NOTHING
+            """, (symbol, quantity, stop, target, entry))
+
+            actions.append({
+                "symbol": symbol,
+                "action": "PAPER_BUY",
+                "quantity": quantity,
+                "reference_price": float(entry),
+                "stop_loss": float(stop),
+                "target": float(target)
+            })
+            break
+
+        return {
+            "message": "Paper Auto Engine cycle completed",
+            "actions": actions,
+            "risk": get_risk_snapshot(conn),
+            "mode": "PAPER",
+            "live_trading": False
+        }
