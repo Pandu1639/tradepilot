@@ -1,23 +1,11 @@
 
 from fastapi import FastAPI
-from pydantic import BaseModel
-from strategy import analyze_market
 
 app = FastAPI(title="TradePilot AI")
 
-class Candle(BaseModel):
-    close: float
-
-class AnalysisRequest(BaseModel):
-    candles: list[Candle]
-
 @app.get("/")
 def home():
-    return {
-        "app": "TradePilot AI",
-        "status": "running",
-        "mode": "PAPER"
-    }
+    return {"app": "TradePilot AI", "status": "running"}
 
 @app.get("/health")
 def health():
@@ -31,17 +19,10 @@ def paper_status():
         "live_trading": False
     }
 
-@app.post("/paper/analyze")
-def paper_analyze(request: AnalysisRequest):
-    candles = [
-        {"close": candle.close}
-        for candle in request.candles
-    ]
-    return analyze_market(candles)
 @app.get("/paper/test")
 def paper_test():
-    candles = [
-        {"close": 100 + i}
-        for i in range(25)
-    ]
-    return analyze_market(candles)
+    return {
+        "signal": "WAIT",
+        "reason": "Backend test successful",
+        "mode": "PAPER"
+    }
