@@ -1,0 +1,90 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TradePilot AI</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#0b1019;color:#f1f5f9;font-family:Arial,sans-serif;padding:20px}
+header{display:flex;justify-content:space-between;align-items:center}
+h2{color:#34d399}
+.tag{background:#064e3b;color:#6ee7b7;padding:8px 12px;border-radius:20px}
+.card{background:#151e2c;border:1px solid #253247;padding:18px;border-radius:15px;margin:16px 0}
+.muted{color:#94a3b8;font-size:13px}
+.amount{font-size:32px;font-weight:bold;margin:10px 0}
+.green{color:#34d399}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+button{background:#059669;color:white;border:0;padding:13px;border-radius:10px;width:100%;font-size:15px}
+</style>
+</head>
+<body>
+<header>
+<h2>◈ TRADEPILOT AI</h2>
+<span class="tag">PAPER MODE</span>
+</header>
+
+<div class="card">
+<div class="muted">VIRTUAL CAPITAL</div>
+<div class="amount" id="capital">₹1,000.00</div>
+<div class="muted">AI Trading Account</div>
+</div>
+
+<div class="grid">
+<div class="card">
+<div class="muted">TODAY'S P&L</div>
+<h2 id="pnl">₹0.00</h2>
+</div>
+<div class="card">
+<div class="muted">OPEN POSITIONS</div>
+<div class="amount">0</div>
+</div>
+</div>
+
+<div class="card">
+<h3>AI MARKET ANALYSIS</h3>
+<h2 id="signal">WAIT</h2>
+<p class="muted" id="reason">Waiting for analysis...</p>
+<button onclick="checkAI()">RUN AI ANALYSIS</button>
+</div>
+
+<div class="card">
+<h3>SYSTEM STATUS</h3>
+<p id="status">Checking backend...</p>
+<p class="muted">Live trading: DISABLED</p>
+</div>
+
+<div class="card">
+<h3>RECENT TRADES</h3>
+<p class="muted">No simulated trades yet.</p>
+</div>
+
+<script>
+const API="https://tradepilot-zv5u.onrender.com";
+
+async function checkAI(){
+ document.getElementById("signal").textContent="WAIT";
+ document.getElementById("reason").textContent="Checking...";
+ try{
+  const r=await fetch(API+"/paper/test");
+  const d=await r.json();
+  document.getElementById("signal").textContent=d.signal;
+  document.getElementById("reason").textContent=d.reason;
+ }catch(e){
+  document.getElementById("reason").textContent="Backend unavailable";
+ }
+}
+
+async function checkStatus(){
+ try{
+  const r=await fetch(API+"/health");
+  const d=await r.json();
+  document.getElementById("status").textContent=d.status==="healthy"?"● Backend Connected":"Backend Error";
+ }catch(e){
+  document.getElementById("status").textContent="Backend unavailable";
+ }
+}
+checkStatus();
+</script>
+</body>
+</html>
