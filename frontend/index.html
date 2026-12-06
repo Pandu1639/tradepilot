@@ -4,427 +4,278 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>TradePilot AI | Trading Terminal</title>
+<title>TradePilot AI</title>
 <style>
-:root {
-  --bg:#080d18;
-  --panel:#101827;
-  --panel2:#151f30;
-  --border:#243249;
-  --text:#edf3ff;
-  --muted:#8997ad;
-  --green:#28d99a;
-  --red:#ff647c;
-  --blue:#648cff;
+:root{
+ --bg:#080b12;--panel:#101622;--panel2:#151e2c;
+ --line:#222d3d;--text:#edf3fc;--muted:#8794a8;
+ --blue:#5488ff;--green:#21c995;--red:#ff647c;
 }
 *{box-sizing:border-box}
-body{
-  margin:0;background:var(--bg);color:var(--text);
-  font-family:Inter,system-ui,-apple-system,sans-serif;
-}
-button,input{font:inherit}
-button{cursor:pointer}
+body{margin:0;background:var(--bg);color:var(--text);
+ font-family:Inter,system-ui,Arial,sans-serif}
+button,input,select{font:inherit}
 .layout{display:flex;min-height:100vh}
-.sidebar{
-  width:235px;background:#0c1422;border-right:1px solid var(--border);
-  padding:25px 15px;flex-shrink:0;
-}
-.brand{font-size:21px;font-weight:850;letter-spacing:-1px;margin:4px 10px 35px}
-.brand span{color:var(--green)}
-.mode{
-  margin:0 8px 25px;padding:10px;border:1px solid #176b50;
-  border-radius:9px;color:var(--green);font-size:11px;text-align:center;
-  font-weight:800;letter-spacing:1px;
-}
-.nav-label{font-size:10px;color:var(--muted);padding:12px 10px}
-.nav button{
-  display:block;width:100%;text-align:left;background:none;color:#aab7ca;
-  border:0;padding:12px 13px;border-radius:8px;margin:3px 0;
-}
-.nav button.active,.nav button:hover{background:#1b2a40;color:white}
-.main{flex:1;min-width:0;padding:25px 30px}
-.topbar{display:flex;justify-content:space-between;align-items:center;gap:15px;margin-bottom:25px}
-.topbar h1{font-size:23px;margin:0}
-.subtitle{color:var(--muted);font-size:12px;margin-top:5px}
-.status{font-size:11px;color:var(--green);border:1px solid #176b50;padding:8px 12px;border-radius:20px}
-.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
-.card{
- background:var(--panel);border:1px solid var(--border);
- border-radius:13px;padding:18px;margin-bottom:16px;min-width:0;
-}
+.sidebar{width:235px;background:#0c111b;border-right:1px solid var(--line);
+ padding:25px 16px;position:fixed;inset:0 auto 0 0}
+.brand{font-size:23px;font-weight:850;letter-spacing:-1px;
+ margin:5px 10px 8px}
+.brand span{color:var(--blue)}
+.tagline{color:var(--muted);font-size:11px;margin:0 10px 35px}
+.navtitle{color:#627087;font-size:10px;letter-spacing:1.5px;
+ margin:23px 10px 10px}
+.nav{display:block;width:100%;border:0;background:transparent;
+ color:#9aa8bc;text-align:left;padding:12px 13px;border-radius:9px;
+ margin:3px 0;cursor:pointer;font-size:13px}
+.nav.active,.nav:hover{background:#1b2b49;color:#fff}
+.nav.active{border-left:3px solid var(--blue)}
+.sidebar-bottom{position:absolute;bottom:22px;left:16px;right:16px}
+.paper{background:#112b28;border:1px solid #1d5145;color:#52dfb3;
+ padding:12px;border-radius:10px;font-size:12px}
+.main{margin-left:235px;width:calc(100% - 235px);padding:25px 30px}
+.top{display:flex;align-items:center;justify-content:space-between;
+ gap:12px;margin-bottom:27px}
+.top h2{font-size:20px;margin:0}
+.sub{font-size:12px;color:var(--muted);margin-top:5px}
+.status{font-size:11px;color:var(--green);background:#102a26;
+ padding:9px 12px;border-radius:20px}
+h1{font-size:25px;margin:0 0 7px}
+.muted{color:var(--muted);font-size:12px}
+.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));
+ gap:14px;margin:22px 0}
+.card{background:var(--panel);border:1px solid var(--line);
+ border-radius:13px;padding:18px;min-width:0}
 .metric-label{font-size:11px;color:var(--muted)}
-.metric-value{font-size:25px;font-weight:800;margin-top:10px}
-.metric-note{font-size:11px;color:var(--muted);margin-top:6px}
-.green{color:var(--green)}.red{color:var(--red)}
-.section-title{font-size:15px;font-weight:750;margin:0 0 16px}
-.two{display:grid;grid-template-columns:1.25fr 1fr;gap:15px}
+.metric{font-size:24px;font-weight:750;margin-top:12px;
+ letter-spacing:-.7px;overflow-wrap:anywhere}
+.metric-note{font-size:11px;color:var(--muted);margin-top:7px}
+.section{display:none}
+.section.active{display:block}
+.section-head{display:flex;justify-content:space-between;
+ align-items:center;gap:10px;margin:25px 0 14px}
+.section-head h3{font-size:15px;margin:0}
+.btn{border:0;border-radius:8px;padding:10px 14px;
+ background:var(--blue);color:white;cursor:pointer;font-size:12px}
+.btn.secondary{background:var(--panel2);border:1px solid var(--line)}
 .table-wrap{overflow-x:auto}
 table{width:100%;border-collapse:collapse;white-space:nowrap;font-size:12px}
-th{text-align:left;color:var(--muted);font-weight:500;padding:11px 8px;border-bottom:1px solid var(--border)}
-td{padding:13px 8px;border-bottom:1px solid #1d293a}
-.empty{text-align:center;color:var(--muted);padding:25px 8px}
-.form-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
-input{
- width:100%;background:#0b1422;border:1px solid var(--border);
- color:white;padding:12px;border-radius:8px;outline:none;
+th{text-align:left;color:var(--muted);font-weight:500;padding:13px 10px}
+td{padding:14px 10px;border-top:1px solid var(--line)}
+.empty{text-align:center;color:var(--muted);padding:28px}
+.green{color:var(--green)}.red{color:var(--red)}
+.formgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.field label{display:block;color:var(--muted);font-size:11px;margin-bottom:7px}
+.field input,.field select{width:100%;background:#0b111c;border:1px solid var(--line);
+ color:white;padding:12px;border-radius:8px;outline:none}
+.actions{display:flex;gap:10px;margin-top:15px}
+.actions button{flex:1}
+.notice{border:1px solid var(--line);background:#111a27;
+ padding:14px;border-radius:10px;color:var(--muted);
+ font-size:12px;line-height:1.7}
+.mobile-menu{display:none}
+@media(max-width:850px){
+ .sidebar{width:190px}.main{margin-left:190px;width:calc(100% - 190px);
+ padding:20px 16px}.grid{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
-input:focus{border-color:var(--blue)}
-.actions{display:flex;gap:10px;margin-top:12px}
-.btn{border:0;border-radius:8px;padding:11px 18px;font-weight:750}
-.buy{background:#0e9d70;color:white}
-.sell{background:#c43c59;color:white}
-.secondary{background:#26354b;color:white}
-.message{font-size:12px;color:var(--muted);margin-top:12px;min-height:18px}
-.signal{
- background:linear-gradient(120deg,#152a31,#111b2b);
- border:1px solid #245244;border-radius:12px;padding:18px;
-}
-.signal strong{color:var(--green);font-size:22px}
-.notice{font-size:12px;color:var(--muted);line-height:1.6}
-.page{display:none}.page.active{display:block}
-.footer{font-size:10px;color:#66758c;text-align:center;padding:25px}
-@media(max-width:900px){
- .grid{grid-template-columns:repeat(2,1fr)}
- .two{grid-template-columns:1fr}
-}
-@media(max-width:650px){
- .layout{display:block}
- .sidebar{width:100%;padding:14px;border-right:0;border-bottom:1px solid var(--border)}
- .brand{margin:3px 5px 12px}
- .mode{margin:0 5px 12px}
- .nav{display:flex;overflow-x:auto;gap:4px}
- .nav-label{display:none}
- .nav button{white-space:nowrap;width:auto;padding:10px}
- .main{padding:18px 13px}
- .topbar h1{font-size:19px}
- .grid{gap:9px}
- .card{padding:13px}
- .metric-value{font-size:21px}
- .form-grid{grid-template-columns:1fr}
+@media(max-width:600px){
+ .sidebar{display:none}.main{margin:0;width:100%;padding:17px 13px}
+ .grid{gap:9px}.card{padding:13px}.metric{font-size:20px}
+ .top h2{font-size:17px}.mobile-menu{display:block}
+ .formgrid{grid-template-columns:1fr}
 }
 </style>
 </head>
 <body>
 <div class="layout">
 <aside class="sidebar">
-  <div class="brand">TRADE<span>PILOT</span> AI</div>
-  <div class="mode">● PAPER TRADING MODE</div>
-  <div class="nav-label">WORKSPACE</div>
-  <nav class="nav">
-    <button class="active" data-page="dashboard">◫ Dashboard</button>
-    <button data-page="scanner">⌕ AI Scanner</button>
-    <button data-page="orders">⇄ Orders</button>
-    <button data-page="holdings">▤ Holdings</button>
-    <button data-page="history">◷ Trade History</button>
-    <button data-page="risk">◇ Risk Manager</button>
-  </nav>
-  <div class="nav-label">SYSTEM</div>
-  <nav class="nav">
-    <button data-page="settings">⚙ Settings</button>
-  </nav>
+ <div class="brand">TRADE<span>PILOT</span></div>
+ <div class="tagline">AI TRADING INTELLIGENCE</div>
+ <div class="navtitle">WORKSPACE</div>
+ <button class="nav active" data-page="dashboard">◈ &nbsp; Dashboard</button>
+ <button class="nav" data-page="scanner">⌕ &nbsp; AI Scanner</button>
+ <button class="nav" data-page="orders">⇄ &nbsp; Place Order</button>
+ <button class="nav" data-page="holdings">▤ &nbsp; Holdings</button>
+ <button class="nav" data-page="history">◷ &nbsp; Trade History</button>
+ <div class="navtitle">MANAGEMENT</div>
+ <button class="nav" data-page="risk">◇ &nbsp; Risk Manager</button>
+ <button class="nav" data-page="settings">⚙ &nbsp; Settings</button>
+ <div class="sidebar-bottom">
+  <div class="paper">● PAPER TRADING<br><small>Real money trading OFF</small></div>
+ </div>
 </aside>
 
 <main class="main">
-<header class="topbar">
-  <div>
-    <h1 id="pageTitle">Dashboard</h1>
-    <div class="subtitle">Your AI-powered trading workspace</div>
-  </div>
-  <div class="status" id="connection">● CONNECTING</div>
+<header class="top">
+ <div><h2>TradePilot <span style="color:var(--blue)">AI</span></h2>
+ <div class="sub">Your personal trading terminal</div></div>
+ <div class="status" id="connection">● Connecting...</div>
 </header>
 
-<section class="page active" id="dashboard">
-  <div class="grid">
-    <div class="card">
-      <div class="metric-label">TOTAL CAPITAL</div>
-      <div class="metric-value" id="capital">₹—</div>
-      <div class="metric-note">Virtual starting capital</div>
-    </div>
-    <div class="card">
-      <div class="metric-label">AVAILABLE CASH</div>
-      <div class="metric-value green" id="cash">₹—</div>
-      <div class="metric-note">Available to paper trade</div>
-    </div>
-    <div class="card">
-      <div class="metric-label">INVESTED VALUE</div>
-      <div class="metric-value" id="invested">₹—</div>
-      <div class="metric-note">Cost basis of holdings</div>
-    </div>
-    <div class="card">
-      <div class="metric-label">REALIZED P&L</div>
-      <div class="metric-value" id="pnl">₹—</div>
-      <div class="metric-note">Closed trade profit/loss</div>
-    </div>
-  </div>
-
-  <div class="two">
-    <div class="card">
-      <h3 class="section-title">Portfolio Overview</h3>
-      <div class="grid" style="grid-template-columns:repeat(2,1fr)">
-        <div>
-          <div class="metric-label">OPEN POSITIONS</div>
-          <div class="metric-value" id="positionCount">—</div>
-        </div>
-        <div>
-          <div class="metric-label">TRADING MODE</div>
-          <div class="metric-value green" style="font-size:18px">PAPER</div>
-        </div>
-      </div>
-      <p class="notice">Portfolio values are fetched from your TradePilot backend and Supabase database.</p>
-    </div>
-    <div class="card">
-      <h3 class="section-title">AI Market Analysis</h3>
-      <div class="signal">
-        <div class="metric-label">CURRENT TEST SIGNAL</div>
-        <strong id="signal">WAIT</strong>
-        <p class="notice" id="signalReason">AI market analysis is not yet connected.</p>
-      </div>
-    </div>
-  </div>
-
-  <div class="card">
-    <h3 class="section-title">My Holdings</h3>
-    <div class="table-wrap">
-      <table>
-        <thead><tr><th>SYMBOL</th><th>QUANTITY</th><th>AVERAGE PRICE</th><th>INVESTED</th></tr></thead>
-        <tbody id="dashboardPositions"><tr><td colspan="4" class="empty">Loading...</td></tr></tbody>
-      </table>
-    </div>
-  </div>
+<section id="dashboard" class="section active">
+ <h1>Dashboard</h1>
+ <div class="muted">Portfolio overview · Paper trading account</div>
+ <div class="grid">
+  <div class="card"><div class="metric-label">TOTAL CAPITAL</div>
+   <div class="metric" id="capital">₹1,000</div><div class="metric-note">Starting balance</div></div>
+  <div class="card"><div class="metric-label">AVAILABLE CASH</div>
+   <div class="metric" id="cash">₹1,000</div><div class="metric-note">Ready to paper trade</div></div>
+  <div class="card"><div class="metric-label">INVESTED VALUE</div>
+   <div class="metric" id="invested">₹0</div><div class="metric-note">Open positions cost</div></div>
+  <div class="card"><div class="metric-label">REALIZED P&L</div>
+   <div class="metric" id="pnl">₹0</div><div class="metric-note">Closed trades only</div></div>
+ </div>
+ <div class="grid">
+  <div class="card"><div class="metric-label">OPEN POSITIONS</div>
+   <div class="metric" id="count">0</div></div>
+  <div class="card"><div class="metric-label">TRADING MODE</div>
+   <div class="metric" style="color:var(--green)">PAPER</div></div>
+ </div>
+ <div class="section-head"><h3>Portfolio Holdings</h3>
+ <button class="btn secondary" onclick="showPage('holdings')">View all →</button></div>
+ <div class="card table-wrap"><table><thead><tr>
+ <th>SYMBOL</th><th>QUANTITY</th><th>AVG PRICE</th><th>INVESTED</th>
+ </tr></thead><tbody id="holdingsTable"><tr><td colspan="4" class="empty">Loading...</td></tr></tbody></table></div>
+ <div class="section-head"><h3>Recent Trades</h3>
+ <button class="btn secondary" onclick="showPage('history')">View history →</button></div>
+ <div class="card table-wrap"><table><thead><tr>
+ <th>SYMBOL</th><th>TYPE</th><th>QTY</th><th>PRICE</th><th>DATE</th>
+ </tr></thead><tbody id="recentTable"><tr><td colspan="5" class="empty">Loading...</td></tr></tbody></table></div>
 </section>
 
-<section class="page" id="scanner">
-  <div class="card">
-    <h3 class="section-title">AI Stock Scanner</h3>
-    <div class="signal">
-      <strong>NOT CONNECTED</strong>
-      <p class="notice">Market data feed and AI scanning engine are not implemented yet. No fabricated BUY or SELL recommendations will be displayed.</p>
-    </div>
+<section id="orders" class="section">
+ <h1>Place Paper Order</h1>
+ <p class="muted">Simulated orders only. No real money is used.</p>
+ <div class="card" style="max-width:520px">
+  <div class="formgrid">
+   <div class="field"><label>STOCK SYMBOL</label>
+    <input id="symbol" placeholder="e.g. TCS" value="TCS"></div>
+   <div class="field"><label>QUANTITY</label>
+    <input id="quantity" type="number" min="1" value="1"></div>
+   <div class="field"><label>PRICE (₹)</label>
+    <input id="price" type="number" min="0.01" step="0.01" placeholder="Enter price"></div>
   </div>
+  <div class="actions">
+   <button class="btn" onclick="placeOrder('buy')">BUY</button>
+   <button class="btn" style="background:#a93650" onclick="placeOrder('sell')">SELL</button>
+  </div>
+  <p id="orderMessage" class="muted"></p>
+ </div>
+ <div class="notice" style="margin-top:15px;max-width:520px">
+  <b>Paper Trading Protection</b><br>
+  All orders go to your simulated backend account. Live brokerage execution is disabled.
+ </div>
 </section>
 
-<section class="page" id="orders">
-  <div class="card">
-    <h3 class="section-title">Paper Trading Order</h3>
-    <p class="notice">Orders use virtual funds only. Enter a symbol, quantity and test price.</p>
-    <div class="form-grid">
-      <input id="symbol" placeholder="Stock symbol e.g. TCS" maxlength="20">
-      <input id="quantity" type="number" placeholder="Quantity" min="1">
-      <input id="price" type="number" placeholder="Price ₹" min="0.01" step="0.01">
-    </div>
-    <div class="actions">
-      <button class="btn buy" id="buyButton">BUY (PAPER)</button>
-      <button class="btn sell" id="sellButton">SELL (PAPER)</button>
-    </div>
-    <div class="message" id="orderMessage"></div>
-  </div>
-  <div class="card">
-    <h3 class="section-title">Recent Orders</h3>
-    <div class="table-wrap">
-      <table>
-        <thead><tr><th>SYMBOL</th><th>SIDE</th><th>QTY</th><th>PRICE</th><th>TIME</th></tr></thead>
-        <tbody id="orderTrades"><tr><td colspan="5" class="empty">Loading...</td></tr></tbody>
-      </table>
-    </div>
-  </div>
+<section id="holdings" class="section">
+ <h1>Holdings</h1><p class="muted">Your current simulated positions</p>
+ <div class="card table-wrap"><table><thead><tr>
+ <th>SYMBOL</th><th>QUANTITY</th><th>AVERAGE PRICE</th><th>INVESTED</th>
+ </tr></thead><tbody id="allHoldings"><tr><td colspan="4" class="empty">Loading...</td></tr></tbody></table></div>
 </section>
 
-<section class="page" id="holdings">
-  <div class="card">
-    <h3 class="section-title">Open Holdings</h3>
-    <div class="table-wrap">
-      <table>
-        <thead><tr><th>SYMBOL</th><th>QUANTITY</th><th>AVERAGE PRICE</th><th>INVESTED VALUE</th></tr></thead>
-        <tbody id="positionsTable"><tr><td colspan="4" class="empty">Loading...</td></tr></tbody>
-      </table>
-    </div>
-  </div>
+<section id="history" class="section">
+ <h1>Trade History</h1><p class="muted">Your recorded paper orders</p>
+ <div class="card table-wrap"><table><thead><tr>
+ <th>SYMBOL</th><th>SIDE</th><th>QTY</th><th>PRICE</th><th>TOTAL</th><th>DATE</th>
+ </tr></thead><tbody id="historyTable"><tr><td colspan="6" class="empty">Loading...</td></tr></tbody></table></div>
 </section>
 
-<section class="page" id="history">
-  <div class="card">
-    <h3 class="section-title">Trade History</h3>
-    <div class="table-wrap">
-      <table>
-        <thead><tr><th>SYMBOL</th><th>SIDE</th><th>QTY</th><th>PRICE</th><th>TOTAL</th><th>P&L</th><th>TIME</th></tr></thead>
-        <tbody id="historyTrades"><tr><td colspan="7" class="empty">Loading...</td></tr></tbody>
-      </table>
-    </div>
-  </div>
+<section id="scanner" class="section">
+ <h1>AI Market Scanner</h1><p class="muted">Market intelligence workspace</p>
+ <div class="card"><div style="font-size:18px">⌕ &nbsp; Scanner not connected</div>
+ <p class="muted">Live market data and AI signal generation have not been implemented yet.</p>
+ <div class="notice">No BUY / SELL recommendations are generated here. Scanner will be activated after a verified market data source and strategy engine are integrated.</div></div>
 </section>
 
-<section class="page" id="risk">
-  <div class="card">
-    <h3 class="section-title">Risk Management</h3>
-    <div class="signal">
-      <strong>LIVE TRADING DISABLED</strong>
-      <p class="notice">All orders are simulated. Automated live broker orders are not enabled. Risk controls and position limits will be developed before any live trading integration.</p>
-    </div>
-  </div>
+<section id="risk" class="section">
+ <h1>Risk Manager</h1><p class="muted">Paper account safety controls</p>
+ <div class="grid">
+  <div class="card"><div class="metric-label">LIVE TRADING</div><div class="metric green">DISABLED</div></div>
+  <div class="card"><div class="metric-label">ACCOUNT MODE</div><div class="metric">PAPER</div></div>
+ </div>
+ <div class="notice">Never risk money based only on unverified signals. Risk limits, stop-loss automation and portfolio exposure analysis are not yet implemented.</div>
 </section>
 
-<section class="page" id="settings">
-  <div class="card">
-    <h3 class="section-title">System Settings</h3>
-    <p class="notice">Backend: https://tradepilot-zv5u.onrender.com</p>
-    <p class="notice">Database: Supabase PostgreSQL</p>
-    <p class="notice">Mode: PAPER</p>
-    <p class="notice">Live trading: DISABLED</p>
-    <button class="btn secondary" id="refreshButton">↻ Refresh account data</button>
-    <div class="message" id="refreshMessage"></div>
-  </div>
+<section id="settings" class="section">
+ <h1>Settings</h1><p class="muted">Application configuration</p>
+ <div class="card">
+  <p>Backend URL</p>
+  <div class="muted">https://tradepilot-zv5u.onrender.com</div>
+  <p>Account mode: <b class="green">PAPER TRADING</b></p>
+  <p>Live trading: <b class="red">OFF</b></p>
+  <button class="btn secondary" onclick="refreshData()">Refresh account data</button>
+ </div>
 </section>
-
-<div class="footer">TRADEPILOT AI · PAPER TRADING · LIVE ORDERS DISABLED</div>
 </main>
 </div>
 
 <script>
-const API = "https://tradepilot-zv5u.onrender.com";
-
-const $ = id => document.getElementById(id);
-const money = value => "₹" + Number(value || 0).toLocaleString("en-IN", {
-  minimumFractionDigits:2, maximumFractionDigits:2
-});
-const safe = value => String(value ?? "").replace(/[&<>"']/g, c => ({
-  "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"
-}[c]));
-
-async function api(path, options = {}) {
-  const response = await fetch(API + path, {
-    ...options,
-    headers: {
-      "Content-Type":"application/json",
-      ...(options.headers || {})
-    }
-  });
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok) {
-    throw new Error(data.detail || data.message || "Request failed");
-  }
-  return data;
+const API="https://tradepilot-zv5u.onrender.com";
+const money=n=>"₹"+Number(n||0).toLocaleString("en-IN",{minimumFractionDigits:2,maximumFractionDigits:2});
+async function get(path){
+ const r=await fetch(API+path);
+ if(!r.ok)throw new Error("API "+r.status);
+ return r.json();
 }
-
-function renderPositions(rows) {
-  const html = rows.length ? rows.map(p => `
-    <tr>
-      <td><b>${safe(p.symbol)}</b></td>
-      <td>${Number(p.quantity)}</td>
-      <td>${money(p.average_price)}</td>
-      <td>${money(Number(p.quantity) * Number(p.average_price))}</td>
-    </tr>`).join("") :
-    '<tr><td colspan="4" class="empty">No open positions</td></tr>';
-
-  $("positionsTable").innerHTML = html;
-  $("dashboardPositions").innerHTML = html;
-  $("positionCount").textContent = rows.length;
+async function post(path,data){
+ const r=await fetch(API+path,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(data)});
+ const d=await r.json();
+ if(!r.ok)throw new Error(d.detail||d.message||"Order failed");
+ return d;
 }
-
-function renderTrades(rows) {
-  const recent = rows.length ? rows.map(t => `
-    <tr>
-      <td><b>${safe(t.symbol)}</b></td>
-      <td class="${t.side === "BUY" ? "green" : "red"}">${safe(t.side)}</td>
-      <td>${Number(t.quantity)}</td>
-      <td>${money(t.price)}</td>
-      <td>${money(t.total)}</td>
-      <td>${money(t.realized_pnl)}</td>
-      <td>${safe(new Date(t.time).toLocaleString())}</td>
-    </tr>`).join("") :
-    '<tr><td colspan="7" class="empty">No trades yet</td></tr>';
-
-  $("historyTrades").innerHTML = recent;
-
-  $("orderTrades").innerHTML = rows.length ? rows.map(t => `
-    <tr>
-      <td>${safe(t.symbol)}</td>
-      <td class="${t.side === "BUY" ? "green" : "red"}">${safe(t.side)}</td>
-      <td>${Number(t.quantity)}</td>
-      <td>${money(t.price)}</td>
-      <td>${safe(new Date(t.time).toLocaleString())}</td>
-    </tr>`).join("") :
-    '<tr><td colspan="5" class="empty">No orders yet</td></tr>';
+function showPage(id){
+ document.querySelectorAll(".section").forEach(x=>x.classList.remove("active"));
+ document.getElementById(id).classList.add("active");
+ document.querySelectorAll(".nav").forEach(x=>x.classList.toggle("active",x.dataset.page===id));
 }
-
-async function refresh() {
-  $("connection").textContent = "● CONNECTING";
-  try {
-    const [status, positions, trades] = await Promise.all([
-      api("/paper/status"),
-      api("/paper/positions"),
-      api("/paper/trades")
-    ]);
-
-    $("capital").textContent = money(status.capital);
-    $("cash").textContent = money(status.cash);
-    $("invested").textContent = money(status.invested);
-    $("pnl").textContent = money(status.realized_pnl);
-    $("pnl").className = "metric-value " +
-      (Number(status.realized_pnl) >= 0 ? "green" : "red");
-
-    $("positionCount").textContent = status.open_positions;
-    renderPositions(positions.positions || []);
-    renderTrades(trades.trades || []);
-
-    $("connection").textContent = "● BACKEND CONNECTED";
-  } catch (error) {
-    $("connection").textContent = "● CONNECTION ERROR";
-    $("connection").style.color = "var(--red)";
-    $("connection").style.borderColor = "var(--red)";
-    $("orderMessage").textContent = error.message;
-  }
+document.querySelectorAll(".nav").forEach(b=>b.addEventListener("click",()=>showPage(b.dataset.page)));
+function rows(list,cols){
+ if(!list||!list.length)return `<tr><td colspan="${cols}" class="empty">No records yet</td></tr>`;
+ return list.map(x=>x).join("");
 }
-
-async function placeOrder(side) {
-  const symbol = $("symbol").value.trim().toUpperCase();
-  const quantity = Number($("quantity").value);
-  const price = Number($("price").value);
-  const message = $("orderMessage");
-
-  if (!symbol || !Number.isInteger(quantity) || quantity <= 0 ||
-      !Number.isFinite(price) || price <= 0) {
-    message.textContent = "Enter a valid symbol, quantity and price.";
-    return;
-  }
-
-  const button = side === "BUY" ? $("buyButton") : $("sellButton");
-  button.disabled = true;
-  message.textContent = "Submitting paper order...";
-
-  try {
-    const result = await api("/paper/" + side.toLowerCase(), {
-      method:"POST",
-      body:JSON.stringify({symbol, quantity, price})
-    });
-    message.textContent = result.message + " · " + symbol;
-    await refresh();
-  } catch (error) {
-    message.textContent = "Order failed: " + error.message;
-  } finally {
-    button.disabled = false;
-  }
+async function refreshData(){
+ const connection=document.getElementById("connection");
+ try{
+  const [s,p,t]=await Promise.all([get("/paper/status"),get("/paper/positions"),get("/paper/trades")]);
+  connection.textContent="● Backend Connected";
+  const cash=Number(s.cash||0),invested=Number(s.invested||0);
+  document.getElementById("capital").textContent=money(s.capital);
+  document.getElementById("cash").textContent=money(cash);
+  document.getElementById("invested").textContent=money(invested);
+  const pnl=Number(s.realized_pnl||0);
+  const pnlEl=document.getElementById("pnl");
+  pnlEl.textContent=money(pnl);pnlEl.className="metric "+(pnl>=0?"green":"red");
+  document.getElementById("count").textContent=s.open_positions??p.length;
+  const holdingRows=rows(p.map(x=>`<tr><td><b>${x.symbol}</b></td><td>${x.quantity}</td><td>${money(x.average_price)}</td><td>${money(x.quantity*x.average_price)}</td></tr>`),4);
+  document.getElementById("holdingsTable").innerHTML=holdingRows;
+  document.getElementById("allHoldings").innerHTML=holdingRows;
+  const recent=t.slice(0,5).map(x=>`<tr><td>${x.symbol}</td><td class="${x.side==="BUY"?"green":"red"}">${x.side}</td><td>${x.quantity}</td><td>${money(x.price)}</td><td>${new Date(x.created_at).toLocaleString()}</td></tr>`);
+  document.getElementById("recentTable").innerHTML=rows(recent,5);
+  const history=t.map(x=>`<tr><td>${x.symbol}</td><td class="${x.side==="BUY"?"green":"red"}">${x.side}</td><td>${x.quantity}</td><td>${money(x.price)}</td><td>${money(x.total)}</td><td>${new Date(x.created_at).toLocaleString()}</td></tr>`);
+  document.getElementById("historyTable").innerHTML=rows(history,6);
+ }catch(e){
+  connection.textContent="● Backend Disconnected";
+  connection.style.color="var(--red)";
+  console.error(e);
+ }
 }
-
-document.querySelectorAll("[data-page]").forEach(button => {
-  button.addEventListener("click", () => {
-    document.querySelectorAll(".page").forEach(p => p.classList.remove("active"));
-    document.querySelectorAll("[data-page]").forEach(b => b.classList.remove("active"));
-    $(button.dataset.page).classList.add("active");
-    button.classList.add("active");
-    $("pageTitle").textContent = button.textContent.trim();
-  });
-});
-
-$("buyButton").addEventListener("click", () => placeOrder("BUY"));
-$("sellButton").addEventListener("click", () => placeOrder("SELL"));
-$("refreshButton").addEventListener("click", async () => {
-  $("refreshMessage").textContent = "Refreshing...";
-  await refresh();
-  $("refreshMessage").textContent = "Refresh completed.";
-});
-
-refresh();
-setInterval(refresh, 30000);
+async function placeOrder(side){
+ const msg=document.getElementById("orderMessage");
+ const symbol=document.getElementById("symbol").value.trim().toUpperCase();
+ const quantity=Number(document.getElementById("quantity").value);
+ const price=Number(document.getElementById("price").value);
+ if(!symbol||!Number.isInteger(quantity)||quantity<=0||!Number.isFinite(price)||price<=0){
+  msg.textContent="Enter a valid symbol, quantity and price.";return;
+ }
+ try{
+  msg.textContent="Submitting paper order...";
+  const result=await post("/paper/"+side,{symbol,quantity,price});
+  msg.textContent=result.message||"Paper order successful";
+  await refreshData();
+ }catch(e){msg.textContent="Error: "+e.message;}
+}
+refreshData();
+setInterval(refreshData,30000);
 </script>
 </body>
 </html>
