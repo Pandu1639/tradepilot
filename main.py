@@ -284,3 +284,137 @@ def paper_test():
         "reason": "Persistent paper trading engine ready",
         "mode": "PAPER"
     }
+# ==============================
+# TRADEPILOT STOCK SCANNER
+# ==============================
+
+import yfinance as yf
+import pandas as pd
+
+
+DEFAULT_STOCKS = [
+    "RELIANCE", "TCS", "INFY", "HDFCBANK",
+    "ICICIBANK", "SBIN", "ITC", "BHARTIARTL",
+    "TATAMOTORS", "WIPRO", "LT", "AXISBANK",
+    "MARUTI", "TATASTEEL", "HINDUNILVR"
+]
+
+
+def calculate_rsi(series, period=14):
+    delta = series.diff()
+
+    gain = delta.clip(lower=0)
+    loss = -delta.clip(upper=0)
+
+    avg_gain = gain.ewm(
+        alpha=1 / period,
+        min_periods=period,
+        adjust=False
+    ).mean()
+
+    avg_loss = loss.ewm(
+        alpha=1 / period,
+        min_periods=period,
+        adjust=False
+    ).mean()
+
+    rs = avg_gain / avg_loss.replace(0, float("nan"))
+    return 100 - (100 / (1 + rs))
+
+
+@app.get("/scanner")
+def stock_scanner():
+    results = []
+
+    for symbol in DEFAULT_STOCKS:
+        try:
+            ticker = symbol + ".NS"
+
+            df = yf.download(
+                ticker,
+                period="6mo",
+                interval="1d",
+                auto_adjust=True,
+                progress=False,
+                threads=False
+            )
+
+            if df.empty or len(df) < 60:
+                continue
+
+            close = df["Close"]
+
+            if isinstance(close, pd.DataFrame):
+                close = close.iloc[:, 0]
+
+            close = close.dropna()
+
+            if len(close) < 60:
+                continue
+
+            ema20 = close.ewm(span=20, adjust=False).mean()
+            ema50 = close.ewm(span=50, adjust=False).mean()
+
+            rsi = calculate_rsi(close)
+
+            macd = (
+                close.ewm(span=12, adjust=False).mean()
+                - close.ewm(span=26, adjust=False).mean()
+            )
+
+            signal_line = macd.ewm(
+                span=9, adjust=False
+            ).mean()
+
+            price = float(close.iloc[-1])
+            current_rsi = float(rsi.iloc[-1])
+
+            current_macd = float(macd.iloc[-1])
+            current_signal = float(signal_line.iloc[-1])
+
+            current_ema20 = float(ema20.iloc[-1])
+            current_ema50 = float(ema50.iloc[-1])
+
+            signal = "HOLD"
+            reason = "No clear trend"
+
+            if (
+                price > current_ema20 > current_ema50
+                and current_macd > current_signal
+                and 50 < current_rsi < 70
+            ):
+                signal = "BUY"
+                reason = "Bullish EMA, MACD and RSI confirmation"
+
+            elif (
+                price < current_ema20 < current_ema50
+                and current_macd < current_signal
+                and current_rsi < 50
+            ):
+                signal = "SELL"
+                reason = "Bearish EMA, MACD and RSI confirmation"
+
+            results.append({
+                "symbol": symbol,
+                "price": round(price, 2),
+                "rsi": round(current_rsi, 2),
+                "ema20": round(current_ema20, 2),
+                "ema50": round(current_ema50, 2),
+                "macd": round(current_macd, 2),
+                "signal": signal,
+                "reason": reason
+            })
+
+        except Exception as e:
+            results.append({
+                "symbol": symbol,
+                "signal": "ERROR",
+                "reason": str(e)
+            })
+
+    return {
+        "scanner": "TradePilot AI",
+        "mode": "ANALYSIS_ONLY",
+        "total_scanned": len(results),
+        "results": results
+    }
