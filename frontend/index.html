@@ -15,10 +15,7 @@
  --yellow:#f5c66b;
 }
 *{box-sizing:border-box}
-body{
- margin:0;background:var(--bg);color:var(--text);
- font-family:Inter,system-ui,Arial,sans-serif;
-}
+body{margin:0;background:var(--bg);color:var(--text);font-family:Inter,system-ui,Arial,sans-serif}
 button,input,select{font:inherit}
 button{cursor:pointer}
 .layout{min-height:100vh}
@@ -88,10 +85,7 @@ td{padding:14px 10px;border-top:1px solid var(--line)}
 
 /* SCANNER PRO */
 .scanner-controls{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
-.filter-btn{
- border:1px solid var(--line);background:var(--panel2);
- color:var(--muted);padding:9px 13px;border-radius:8px;font-size:11px;
-}
+.filter-btn{border:1px solid var(--line);background:var(--panel2);color:var(--muted);padding:9px 13px;border-radius:8px;font-size:11px}
 .filter-btn.active{background:#1b2b49;color:white;border-color:var(--blue)}
 .auto-control{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:11px}
 .auto-control input{accent-color:var(--blue);width:16px;height:16px}
@@ -117,6 +111,19 @@ td{padding:14px 10px;border-top:1px solid var(--line)}
 .scanner-footer{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:14px 0}
 .auto-label{color:var(--green);font-size:11px}
 
+/* RISK MANAGER */
+.risk-status{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin:16px 0}
+.risk-value{font-size:23px;font-weight:800;margin-top:10px}
+.risk-note{font-size:11px;color:var(--muted);margin-top:6px}
+.risk-warning{
+ background:#302315;border:1px solid #765322;color:#f5c66b;
+ padding:13px;border-radius:9px;font-size:12px;line-height:1.7;
+}
+.risk-safe{
+ background:#102a26;border:1px solid #1d5145;color:#52dfb3;
+ padding:13px;border-radius:9px;font-size:12px;line-height:1.7;
+}
+
 /* TABLET */
 @media(max-width:900px){
  .grid{grid-template-columns:repeat(2,minmax(0,1fr))}
@@ -125,26 +132,15 @@ td{padding:14px 10px;border-top:1px solid var(--line)}
 }
 /* MOBILE */
 @media(max-width:600px){
- .sidebar{
-  display:flex;width:260px;max-width:85vw;
-  transform:translateX(-105%);transition:transform .22s ease;
-  box-shadow:10px 0 35px #0008;
- }
+ .sidebar{display:flex;width:260px;max-width:85vw;transform:translateX(-105%);transition:transform .22s ease;box-shadow:10px 0 35px #0008}
  .sidebar.open{transform:translateX(0)}
- .mobile-overlay{
-  display:block;position:fixed;inset:0;background:#0009;z-index:25;
-  opacity:0;visibility:hidden;transition:.2s;
- }
+ .mobile-overlay{display:block;position:fixed;inset:0;background:#0009;z-index:25;opacity:0;visibility:hidden;transition:.2s}
  .mobile-overlay.open{opacity:1;visibility:visible}
  .main{margin:0;width:100%;padding:15px 12px 30px}
  .top{padding-left:47px;margin-bottom:24px;min-height:42px}
  .top h2{font-size:17px}
  .status{font-size:10px;padding:8px}
- .mobile-menu{
-  display:block;position:fixed;top:15px;left:12px;z-index:20;
-  width:38px;height:38px;border:1px solid #334766;
-  border-radius:9px;background:#1b2b49;color:white;font-size:18px;
- }
+ .mobile-menu{display:block;position:fixed;top:15px;left:12px;z-index:20;width:38px;height:38px;border:1px solid #334766;border-radius:9px;background:#1b2b49;color:white;font-size:18px}
  h1{font-size:23px}
  .grid{gap:9px;margin:17px 0}
  .card{padding:13px}
@@ -188,7 +184,6 @@ td{padding:14px 10px;border-top:1px solid var(--line)}
 </aside>
 
 <main class="main">
-
 <header class="top">
  <div>
   <h2>TradePilot <span style="color:var(--blue)">AI Pro</span></h2>
@@ -203,122 +198,59 @@ td{padding:14px 10px;border-top:1px solid var(--line)}
  <div class="muted">Portfolio overview · Paper trading account</div>
 
  <div class="grid">
-  <div class="card">
-   <div class="metric-label">TOTAL CAPITAL</div>
-   <div class="metric" id="capital">₹1,000.00</div>
-   <div class="metric-note">Starting balance</div>
-  </div>
-  <div class="card">
-   <div class="metric-label">AVAILABLE CASH</div>
-   <div class="metric" id="cash">₹1,000.00</div>
-   <div class="metric-note">Ready to paper trade</div>
-  </div>
-  <div class="card">
-   <div class="metric-label">INVESTED VALUE</div>
-   <div class="metric" id="invested">₹0.00</div>
-   <div class="metric-note">Open positions cost</div>
-  </div>
-  <div class="card">
-   <div class="metric-label">REALIZED P&amp;L</div>
-   <div class="metric" id="pnl">₹0.00</div>
-   <div class="metric-note">Closed trades only</div>
-  </div>
+  <div class="card"><div class="metric-label">TOTAL CAPITAL</div><div class="metric" id="capital">₹1,000.00</div><div class="metric-note">Starting balance</div></div>
+  <div class="card"><div class="metric-label">AVAILABLE CASH</div><div class="metric" id="cash">₹1,000.00</div><div class="metric-note">Ready to paper trade</div></div>
+  <div class="card"><div class="metric-label">INVESTED VALUE</div><div class="metric" id="invested">₹0.00</div><div class="metric-note">Open positions cost</div></div>
+  <div class="card"><div class="metric-label">REALIZED P&amp;L</div><div class="metric" id="pnl">₹0.00</div><div class="metric-note">Closed trades only</div></div>
  </div>
 
  <div class="grid">
-  <div class="card">
-   <div class="metric-label">OPEN POSITIONS</div>
-   <div class="metric" id="count">0</div>
-  </div>
-  <div class="card">
-   <div class="metric-label">TRADING MODE</div>
-   <div class="metric green">PAPER</div>
-  </div>
+  <div class="card"><div class="metric-label">OPEN POSITIONS</div><div class="metric" id="count">0</div></div>
+  <div class="card"><div class="metric-label">TRADING MODE</div><div class="metric green">PAPER</div></div>
  </div>
 
- <div class="section-head">
-  <h3>Portfolio Holdings</h3>
-  <button class="btn secondary" onclick="showPage('holdings')">View all →</button>
- </div>
+ <div class="section-head"><h3>Portfolio Holdings</h3><button class="btn secondary" onclick="showPage('holdings')">View all →</button></div>
  <div class="card table-wrap">
-  <table>
-   <thead><tr><th>SYMBOL</th><th>QUANTITY</th><th>AVG PRICE</th><th>INVESTED</th></tr></thead>
-   <tbody id="holdingsTable"><tr><td colspan="4" class="empty">Loading...</td></tr></tbody>
-  </table>
+  <table><thead><tr><th>SYMBOL</th><th>QUANTITY</th><th>AVG PRICE</th><th>INVESTED</th></tr></thead><tbody id="holdingsTable"><tr><td colspan="4" class="empty">Loading...</td></tr></tbody></table>
  </div>
 
- <div class="section-head">
-  <h3>Recent Trades</h3>
-  <button class="btn secondary" onclick="showPage('history')">View history →</button>
- </div>
+ <div class="section-head"><h3>Recent Trades</h3><button class="btn secondary" onclick="showPage('history')">View history →</button></div>
  <div class="card table-wrap">
-  <table>
-   <thead><tr><th>SYMBOL</th><th>TYPE</th><th>QTY</th><th>PRICE</th><th>DATE</th></tr></thead>
-   <tbody id="recentTable"><tr><td colspan="5" class="empty">Loading...</td></tr></tbody>
-  </table>
+  <table><thead><tr><th>SYMBOL</th><th>TYPE</th><th>QTY</th><th>PRICE</th><th>DATE</th></tr></thead><tbody id="recentTable"><tr><td colspan="5" class="empty">Loading...</td></tr></tbody></table>
  </div>
 
- <div class="section-head">
-  <h3>Market Scanner</h3>
-  <button class="btn" onclick="showPage('scanner')">Open Scanner →</button>
- </div>
+ <div class="section-head"><h3>Market Scanner</h3><button class="btn" onclick="showPage('scanner')">Open Scanner →</button></div>
  <div class="notice">Analyse NSE stocks using technical indicators, rankings and risk estimates. Scanner signals are for analysis only.</div>
 </section>
 
-<!-- SCANNER PRO -->
+<!-- SCANNER -->
 <section id="scanner" class="section">
  <h1>AI Market Scanner Pro</h1>
  <p class="muted">NSE stocks · Daily candles · Technical analysis · Rule-based intelligence</p>
 
  <div class="grid">
-  <div class="card">
-   <div class="metric-label">BUY SIGNALS</div>
-   <div class="metric green" id="buyCount">0</div>
-  </div>
-  <div class="card">
-   <div class="metric-label">HOLD SIGNALS</div>
-   <div class="metric" id="holdCount">0</div>
-  </div>
-  <div class="card">
-   <div class="metric-label">SELL SIGNALS</div>
-   <div class="metric red" id="sellCount">0</div>
-  </div>
-  <div class="card">
-   <div class="metric-label">STOCKS SCANNED</div>
-   <div class="metric" id="scanCount">0</div>
-  </div>
+  <div class="card"><div class="metric-label">BUY SIGNALS</div><div class="metric green" id="buyCount">0</div></div>
+  <div class="card"><div class="metric-label">HOLD SIGNALS</div><div class="metric" id="holdCount">0</div></div>
+  <div class="card"><div class="metric-label">SELL SIGNALS</div><div class="metric red" id="sellCount">0</div></div>
+  <div class="card"><div class="metric-label">STOCKS SCANNED</div><div class="metric" id="scanCount">0</div></div>
  </div>
 
- <div class="section-head">
-  <h3>Stock Rankings</h3>
-  <button class="btn" id="scanButton" onclick="runScanner()">↻ Refresh Scanner</button>
- </div>
+ <div class="section-head"><h3>Stock Rankings</h3><button class="btn" id="scanButton" onclick="runScanner()">↻ Refresh Scanner</button></div>
 
  <div class="scanner-controls">
   <button class="filter-btn active" data-filter="ALL" onclick="setFilter('ALL',this)">ALL</button>
   <button class="filter-btn" data-filter="BUY" onclick="setFilter('BUY',this)">BUY</button>
   <button class="filter-btn" data-filter="HOLD" onclick="setFilter('HOLD',this)">HOLD</button>
   <button class="filter-btn" data-filter="SELL" onclick="setFilter('SELL',this)">SELL</button>
-  <label class="auto-control">
-   <input type="checkbox" id="autoRefresh">
-   Auto refresh · 5 min
-  </label>
+  <label class="auto-control"><input type="checkbox" id="autoRefresh">Auto refresh · 5 min</label>
  </div>
 
- <div class="scanner-footer">
-  <span class="muted" id="scannerStatus">Scanner ready.</span>
-  <span class="muted" id="scannerErrors"></span>
- </div>
-
- <div id="scannerCards" class="stock-list">
-  <div class="card empty">Press Refresh Scanner to load stock analysis.</div>
- </div>
+ <div class="scanner-footer"><span class="muted" id="scannerStatus">Scanner ready.</span><span class="muted" id="scannerErrors"></span></div>
+ <div id="scannerCards" class="stock-list"><div class="card empty">Press Refresh Scanner to load stock analysis.</div></div>
 
  <div class="notice" style="margin-top:16px">
   <b>Scanner information</b><br>
-  Entry reference, stop-loss and targets are illustrative calculations from daily historical data.
-  They are not guaranteed prices or personalised recommendations. The scanner does not place orders.
-  Market data may be delayed.
+  Entry reference, stop-loss and targets are illustrative calculations from daily historical data. They are not guaranteed prices or personalised recommendations. The scanner does not place orders. Market data may be delayed.
  </div>
 </section>
 
@@ -326,86 +258,90 @@ td{padding:14px 10px;border-top:1px solid var(--line)}
 <section id="orders" class="section">
  <h1>Place Paper Order</h1>
  <p class="muted">Simulated orders only. No real money is used.</p>
-
  <div class="card" style="max-width:520px">
   <div class="formgrid">
-   <div class="field">
-    <label>STOCK SYMBOL</label>
-    <input id="symbol" placeholder="e.g. TCS" value="TCS">
-   </div>
-   <div class="field">
-    <label>QUANTITY</label>
-    <input id="quantity" type="number" min="1" value="1">
-   </div>
-   <div class="field">
-    <label>PRICE (₹)</label>
-    <input id="price" type="number" min="0.01" step="0.01" placeholder="Enter price">
-   </div>
+   <div class="field"><label>STOCK SYMBOL</label><input id="symbol" placeholder="e.g. TCS" value="TCS"></div>
+   <div class="field"><label>QUANTITY</label><input id="quantity" type="number" min="1" value="1"></div>
+   <div class="field"><label>PRICE (₹)</label><input id="price" type="number" min="0.01" step="0.01" placeholder="Enter price"></div>
   </div>
-  <div class="actions">
-   <button class="btn" onclick="placeOrder('buy')">BUY</button>
-   <button class="btn danger" onclick="placeOrder('sell')">SELL</button>
-  </div>
+  <div class="actions"><button class="btn" onclick="placeOrder('buy')">BUY</button><button class="btn danger" onclick="placeOrder('sell')">SELL</button></div>
   <p id="orderMessage" class="muted"></p>
  </div>
-
- <div class="notice" style="margin-top:15px;max-width:520px">
-  <b>Paper Trading Protection</b><br>
-  All orders go to your simulated backend account. Live brokerage execution is disabled.
- </div>
+ <div class="notice" style="margin-top:15px;max-width:520px"><b>Paper Trading Protection</b><br>All orders go to your simulated backend account. Live brokerage execution is disabled.</div>
 </section>
 
 <!-- HOLDINGS -->
 <section id="holdings" class="section">
- <h1>Holdings</h1>
- <p class="muted">Your current simulated positions</p>
- <div class="card table-wrap">
-  <table>
-   <thead><tr><th>SYMBOL</th><th>QUANTITY</th><th>AVERAGE PRICE</th><th>INVESTED</th></tr></thead>
-   <tbody id="allHoldings"><tr><td colspan="4" class="empty">Loading...</td></tr></tbody>
-  </table>
- </div>
+ <h1>Holdings</h1><p class="muted">Your current simulated positions</p>
+ <div class="card table-wrap"><table><thead><tr><th>SYMBOL</th><th>QUANTITY</th><th>AVERAGE PRICE</th><th>INVESTED</th></tr></thead><tbody id="allHoldings"><tr><td colspan="4" class="empty">Loading...</td></tr></tbody></table></div>
 </section>
 
 <!-- HISTORY -->
 <section id="history" class="section">
- <h1>Trade History</h1>
- <p class="muted">Your recorded paper orders</p>
- <div class="card table-wrap">
-  <table>
-   <thead><tr><th>SYMBOL</th><th>SIDE</th><th>QTY</th><th>PRICE</th><th>TOTAL</th><th>DATE</th></tr></thead>
-   <tbody id="historyTable"><tr><td colspan="6" class="empty">Loading...</td></tr></tbody>
-  </table>
- </div>
+ <h1>Trade History</h1><p class="muted">Your recorded paper orders</p>
+ <div class="card table-wrap"><table><thead><tr><th>SYMBOL</th><th>SIDE</th><th>QTY</th><th>PRICE</th><th>TOTAL</th><th>DATE</th></tr></thead><tbody id="historyTable"><tr><td colspan="6" class="empty">Loading...</td></tr></tbody></table></div>
 </section>
 
 <!-- RISK MANAGER -->
 <section id="risk" class="section">
  <h1>Risk Manager</h1>
- <p class="muted">Paper account safety controls</p>
+ <p class="muted">Paper account safety controls · Live trading disabled</p>
+
+ <div class="risk-status">
+  <span class="signal HOLD" id="autoStatus">AUTO ENGINE OFF</span>
+  <button class="btn secondary" onclick="refreshRisk()">↻ Refresh Risk</button>
+ </div>
+
  <div class="grid">
   <div class="card">
-   <div class="metric-label">LIVE TRADING</div>
-   <div class="metric green">DISABLED</div>
+   <div class="metric-label">DAILY BUY ENTRIES</div>
+   <div class="risk-value" id="riskBuys">— / 5</div>
+   <div class="risk-note" id="riskRemaining">Loading...</div>
   </div>
   <div class="card">
-   <div class="metric-label">ACCOUNT MODE</div>
-   <div class="metric">PAPER</div>
+   <div class="metric-label">OPEN POSITIONS</div>
+   <div class="risk-value" id="riskPositions">— / 1</div>
+   <div class="risk-note">Maximum allowed positions</div>
+  </div>
+  <div class="card">
+   <div class="metric-label">DAILY REALIZED P&amp;L</div>
+   <div class="risk-value" id="riskPnl">—</div>
+   <div class="risk-note">Daily loss limit: <span id="riskLossLimit">₹20</span></div>
+  </div>
+  <div class="card">
+   <div class="metric-label">MAXIMUM TRADE RISK</div>
+   <div class="risk-value" id="riskTradeLimit">₹10</div>
+   <div class="risk-note">Configured risk per trade</div>
   </div>
  </div>
- <div class="notice">
-  Stop-loss automation, position sizing and daily loss limits are not yet active.
-  Automatic trading remains disabled. These protections will be implemented and tested before enabling any automation.
+
+ <div class="grid">
+  <div class="card"><div class="metric-label">ACCOUNT MODE</div><div class="metric green" id="riskMode">PAPER</div></div>
+  <div class="card"><div class="metric-label">LIVE TRADING</div><div class="metric red">DISABLED</div></div>
+ </div>
+
+ <div class="card" style="margin-bottom:14px">
+  <h3>Auto Engine Control</h3>
+  <p class="muted" id="riskEngineMessage">Checking Auto Engine status...</p>
+  <div class="actions">
+   <button class="btn danger" id="emergencyStop" onclick="stopPaperAuto()" disabled>EMERGENCY STOP</button>
+  </div>
+  <p class="muted" id="riskActionMessage"></p>
+ </div>
+
+ <div class="risk-safe" id="riskProtection">Paper trading only. Live brokerage execution is disabled.</div>
+
+ <div class="risk-warning" style="margin-top:14px">
+  <b>Automation safety notice</b><br>
+  Auto execution is not approved for unattended use. Scanner prices are based on daily historical candles, not live intraday prices. Order handling, duplicate protection, position reconciliation and stop-loss execution require further testing. Keep the engine OFF.
  </div>
 </section>
 
 <!-- SETTINGS -->
 <section id="settings" class="section">
- <h1>Settings</h1>
- <p class="muted">Application configuration</p>
+ <h1>Settings</h1><p class="muted">Application configuration</p>
  <div class="card">
-  <p>Backend URL</p>
-  <div class="muted">https://tradepilot-zv5u.onrender.com</div>
+  <p>Backend URL</p><div class="muted">https://tradepilot-zv5u.onrender.com</div>
   <p>Account mode: <b class="green">PAPER TRADING</b></p>
   <p>Live trading: <b class="red">OFF</b></p>
   <button class="btn secondary" onclick="refreshData()">Refresh account data</button>
@@ -425,15 +361,11 @@ let autoScannerTimer=null;
 
 const money=n=>{
  if(n===null||n===undefined||n==="")return "—";
- return "₹"+Number(n).toLocaleString("en-IN",{
-  minimumFractionDigits:2,maximumFractionDigits:2
- });
+ return "₹"+Number(n).toLocaleString("en-IN",{minimumFractionDigits:2,maximumFractionDigits:2});
 };
 
 function escapeHTML(value){
- return String(value??"").replace(/[&<>"']/g,c=>({
-  "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"
- }[c]));
+ return String(value??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 }
 
 async function get(path){
@@ -449,7 +381,7 @@ async function post(path,data){
   body:JSON.stringify(data)
  });
  const result=await response.json();
- if(!response.ok)throw new Error(result.detail||result.message||"Order failed");
+ if(!response.ok)throw new Error(result.detail||result.message||"Request failed");
  return result;
 }
 
@@ -478,6 +410,7 @@ function showPage(id){
  closeMenu();
 
  if(id==="scanner"&&scannerResults.length===0)runScanner();
+ if(id==="risk")refreshRisk();
  if(id==="dashboard"||id==="holdings"||id==="history")refreshData();
 }
 
@@ -487,9 +420,7 @@ document.querySelectorAll(".nav").forEach(button=>{
 
 /* HELPERS */
 function rows(list,columns){
- if(!list||!list.length){
-  return `<tr><td colspan="${columns}" class="empty">No records yet</td></tr>`;
- }
+ if(!list||!list.length)return `<tr><td colspan="${columns}" class="empty">No records yet</td></tr>`;
  return list.join("");
 }
 
@@ -575,10 +506,7 @@ function setFilter(filter,button){
 /* SCANNER CARD RENDER */
 function renderScannerCards(){
  const container=document.getElementById("scannerCards");
-
- const filtered=scannerResults.filter(item=>
-  scannerFilter==="ALL"||item.signal===scannerFilter
- );
+ const filtered=scannerResults.filter(item=>scannerFilter==="ALL"||item.signal===scannerFilter);
 
  if(!filtered.length){
   container.innerHTML='<div class="card empty">No stocks in this category.</div>';
@@ -589,55 +517,32 @@ function renderScannerCards(){
   const signal=["BUY","SELL","HOLD"].includes(item.signal)?item.signal:"HOLD";
   const score=Math.max(0,Math.min(100,Number(item.score)||0));
   const rank=item.rank??"—";
-
   const rr1=item.risk_reward_1||"—";
   const rr2=item.risk_reward_2||"—";
 
   return `
   <article class="stock-card">
    <div class="stock-top">
-    <div>
-     <div class="stock-name">${escapeHTML(item.symbol)}</div>
-     <div class="stock-rank">RANK #${escapeHTML(rank)} · NSE</div>
-    </div>
+    <div><div class="stock-name">${escapeHTML(item.symbol)}</div><div class="stock-rank">RANK #${escapeHTML(rank)} · NSE</div></div>
     <span class="signal ${signal}">${signal}</span>
    </div>
-
    <div class="stock-top" style="margin-top:13px">
     <div class="stock-price">${money(item.price)}</div>
     <div class="stock-score">${score}/100</div>
    </div>
-
-   <div class="score-track">
-    <div class="score-fill" style="width:${score}%"></div>
-   </div>
-
+   <div class="score-track"><div class="score-fill" style="width:${score}%"></div></div>
    <div class="level-grid">
-    <div class="level">
-     <div class="level-label">ENTRY REFERENCE</div>
-     <div class="level-value">${money(item.entry_reference)}</div>
-    </div>
-    <div class="level">
-     <div class="level-label">STOP LOSS</div>
-     <div class="level-value red">${money(item.stop_loss)}</div>
-    </div>
-    <div class="level">
-     <div class="level-label">TARGET 1 · ${escapeHTML(rr1)}</div>
-     <div class="level-value green">${money(item.target_1)}</div>
-    </div>
-    <div class="level">
-     <div class="level-label">TARGET 2 · ${escapeHTML(rr2)}</div>
-     <div class="level-value green">${money(item.target_2)}</div>
-    </div>
+    <div class="level"><div class="level-label">ENTRY REFERENCE</div><div class="level-value">${money(item.entry_reference)}</div></div>
+    <div class="level"><div class="level-label">STOP LOSS</div><div class="level-value red">${money(item.stop_loss)}</div></div>
+    <div class="level"><div class="level-label">TARGET 1 · ${escapeHTML(rr1)}</div><div class="level-value green">${money(item.target_1)}</div></div>
+    <div class="level"><div class="level-label">TARGET 2 · ${escapeHTML(rr2)}</div><div class="level-value green">${money(item.target_2)}</div></div>
    </div>
-
    <div class="stock-indicators">
     <span class="indicator">RSI ${escapeHTML(item.rsi??"—")}</span>
     <span class="indicator">EMA20 ${money(item.ema20)}</span>
     <span class="indicator">EMA50 ${money(item.ema50)}</span>
     <span class="indicator">MACD ${escapeHTML(item.macd??"—")}</span>
    </div>
-
    <details class="stock-details">
     <summary>View analysis explanation</summary>
     <p><b>Signal:</b> ${escapeHTML(item.reason||"No explanation available")}</p>
@@ -666,23 +571,18 @@ async function runScanner(){
   const data=await get("/scanner");
   scannerResults=data.results||[];
 
-  document.getElementById("buyCount").textContent=data.buy_signals??
-   scannerResults.filter(x=>x.signal==="BUY").length;
-  document.getElementById("holdCount").textContent=data.hold_signals??
-   scannerResults.filter(x=>x.signal==="HOLD").length;
-  document.getElementById("sellCount").textContent=data.sell_signals??
-   scannerResults.filter(x=>x.signal==="SELL").length;
+  document.getElementById("buyCount").textContent=data.buy_signals??scannerResults.filter(x=>x.signal==="BUY").length;
+  document.getElementById("holdCount").textContent=data.hold_signals??scannerResults.filter(x=>x.signal==="HOLD").length;
+  document.getElementById("sellCount").textContent=data.sell_signals??scannerResults.filter(x=>x.signal==="SELL").length;
   document.getElementById("scanCount").textContent=data.total_scanned??scannerResults.length;
 
   renderScannerCards();
-
   status.textContent="Last updated: "+new Date().toLocaleString("en-IN");
   errors.textContent=(data.data_errors??0)+" data errors";
 
  }catch(error){
   status.textContent="Scanner error: "+error.message;
-  document.getElementById("scannerCards").innerHTML=
-   `<div class="card empty">Could not load scanner data: ${escapeHTML(error.message)}</div>`;
+  document.getElementById("scannerCards").innerHTML=`<div class="card empty">Could not load scanner data: ${escapeHTML(error.message)}</div>`;
   console.error("Scanner error:",error);
  }finally{
   scannerBusy=false;
@@ -695,9 +595,7 @@ async function runScanner(){
 document.getElementById("autoRefresh").addEventListener("change",function(){
  if(this.checked){
   autoScannerTimer=setInterval(()=>{
-   if(document.getElementById("scanner").classList.contains("active")){
-    runScanner();
-   }
+   if(document.getElementById("scanner").classList.contains("active"))runScanner();
   },300000);
   document.getElementById("scannerStatus").textContent="Auto refresh enabled · Every 5 minutes";
  }else{
@@ -714,9 +612,7 @@ async function placeOrder(side){
  const quantity=Number(document.getElementById("quantity").value);
  const price=Number(document.getElementById("price").value);
 
- if(!symbol||!/^[A-Z0-9&.-]+$/.test(symbol)||
-    !Number.isInteger(quantity)||quantity<=0||
-    !Number.isFinite(price)||price<=0){
+ if(!symbol||!/^[A-Z0-9&.-]+$/.test(symbol)||!Number.isInteger(quantity)||quantity<=0||!Number.isFinite(price)||price<=0){
   message.textContent="Enter a valid stock symbol, quantity and price.";
   return;
  }
@@ -726,14 +622,91 @@ async function placeOrder(side){
   const result=await post("/paper/"+side,{symbol,quantity,price});
   message.textContent=result.message||"Paper order successful.";
   await refreshData();
+  if(document.getElementById("risk").classList.contains("active"))await refreshRisk();
  }catch(error){
   message.textContent="Error: "+error.message;
  }
 }
 
+/* RISK MANAGER API */
+async function refreshRisk(){
+ const message=document.getElementById("riskActionMessage");
+
+ try{
+  const data=await get("/risk/status");
+
+  document.getElementById("autoStatus").textContent=data.auto_enabled?"AUTO ENGINE ON":"AUTO ENGINE OFF";
+  document.getElementById("autoStatus").className="signal "+(data.auto_enabled?"BUY":"HOLD");
+
+  document.getElementById("riskBuys").textContent=
+   `${data.daily_buy_entries} / ${data.max_daily_buys}`;
+
+  document.getElementById("riskRemaining").textContent=
+   `${data.remaining_buy_entries} BUY entries remaining`;
+
+  document.getElementById("riskPositions").textContent=
+   `${data.open_positions} / ${data.max_open_positions}`;
+
+  const pnl=document.getElementById("riskPnl");
+  pnl.textContent=money(data.daily_realized_pnl);
+  pnl.style.color=Number(data.daily_realized_pnl)<0?"var(--red)":"var(--green)";
+
+  document.getElementById("riskLossLimit").textContent=money(data.daily_loss_limit);
+  document.getElementById("riskTradeLimit").textContent=money(data.max_trade_risk);
+  document.getElementById("riskMode").textContent=data.mode||"PAPER";
+
+  document.getElementById("riskEngineMessage").textContent=
+   data.auto_enabled
+   ?"Auto Engine is enabled. Emergency STOP is available."
+   :"Auto Engine is OFF. No automatic orders should execute.";
+
+  document.getElementById("emergencyStop").disabled=!data.auto_enabled;
+
+  document.getElementById("riskProtection").textContent=
+   data.live_trading===false
+   ?"PAPER MODE ACTIVE · LIVE TRADING DISABLED"
+   :"Warning: Verify account mode before proceeding.";
+
+  message.textContent="Risk Manager data updated.";
+
+ }catch(error){
+  message.textContent="Risk API error: "+error.message;
+  document.getElementById("autoStatus").textContent="STATUS UNAVAILABLE";
+  document.getElementById("autoStatus").className="signal SELL";
+  document.getElementById("riskEngineMessage").textContent="Could not load Risk Manager data.";
+  document.getElementById("emergencyStop").disabled=true;
+  console.error("Risk API error:",error);
+ }
+}
+
+/* EMERGENCY STOP */
+async function stopPaperAuto(){
+ const button=document.getElementById("emergencyStop");
+ const message=document.getElementById("riskActionMessage");
+
+ if(!confirm("Stop the Paper Auto Engine?"))return;
+
+ button.disabled=true;
+ message.textContent="Stopping Auto Engine...";
+
+ try{
+  const result=await post("/paper/auto/settings",{enabled:false});
+  message.textContent=result.message||"Auto Engine stopped.";
+  await refreshRisk();
+ }catch(error){
+  message.textContent="Stop request failed: "+error.message;
+  button.disabled=false;
+ }
+}
+
 /* INITIAL LOAD */
 refreshData();
+refreshRisk();
 setInterval(refreshData,30000);
+setInterval(()=>{
+ if(document.getElementById("risk").classList.contains("active"))refreshRisk();
+},30000);
 </script>
 </body>
 </html>
+
