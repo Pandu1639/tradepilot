@@ -2,5 +2,5 @@
 fastapi
 uvicorn
 psycopg[binary]
-yfinance
 pandas
+requests
