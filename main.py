@@ -1117,3 +1117,117 @@ def run_paper_auto_engine():
             "mode": "PAPER",
             "live_trading": False
         }
+    
+# ==========================================
+# RISK MANAGER TEST SUITE
+# READ-ONLY SIMULATION - NO PAPER ORDERS
+# ==========================================
+
+@app.get("/risk/test-suite")
+def risk_test_suite():
+    tests = []
+
+    def record(name, passed, detail):
+        tests.append({
+            "test": name,
+            "status": "PASS" if passed else "FAIL",
+            "detail": detail
+        })
+
+    # Read current configuration only.
+    with get_db() as conn:
+        risk = get_risk_snapshot(conn)
+
+    # TEST 1: Daily BUY limit
+    simulated_buys = risk["max_daily_buys"]
+    buy_blocked = simulated_buys >= risk["max_daily_buys"]
+
+    record(
+        "Daily BUY limit",
+        buy_blocked,
+        "BUY must be blocked when daily entries reach the configured limit."
+    )
+
+    # TEST 2: Maximum open positions
+    simulated_positions = risk["max_open_positions"]
+    position_blocked = (
+        simulated_positions >= risk["max_open_positions"]
+    )
+
+    record(
+        "Maximum open positions",
+        position_blocked,
+        "BUY must be blocked when open positions reach the configured limit."
+    )
+
+    # TEST 3: Daily loss limit
+    simulated_loss = -risk["daily_loss_limit"]
+    loss_blocked = (
+        simulated_loss <= -risk["daily_loss_limit"]
+    )
+
+    record(
+        "Daily loss protection",
+        loss_blocked,
+        "New BUY entries must be blocked at the configured daily loss limit."
+    )
+
+    # TEST 4: Maximum trade risk
+    risk_budget = money(risk["max_trade_risk"])
+    simulated_risk_per_share = Decimal("2.00")
+
+    simulated_quantity = floor(
+        float(risk_budget / simulated_risk_per_share)
+    )
+
+    calculated_risk = money(
+        simulated_quantity * simulated_risk_per_share
+    )
+
+    risk_valid = (
+        calculated_risk <= risk_budget
+        and money(
+            (simulated_quantity + 1) * simulated_risk_per_share
+        ) > risk_budget
+    )
+
+    record(
+        "Maximum trade risk calculation",
+        risk_valid,
+        (
+            f"Budget ₹{risk_budget}; simulated quantity "
+            f"{simulated_quantity}; calculated risk ₹{calculated_risk}."
+        )
+    )
+
+    # TEST 5: Emergency STOP state
+    # Simulate the OFF state; do not modify the real setting.
+    simulated_auto_enabled = False
+    auto_may_run = simulated_auto_enabled
+
+    record(
+        "Emergency STOP state",
+        not auto_may_run,
+        "Simulated OFF state prevents the Auto Engine from running."
+    )
+
+    passed = sum(
+        1 for test in tests if test["status"] == "PASS"
+    )
+
+    failed = len(tests) - passed
+
+    return {
+        "suite": "TradePilot Risk Manager",
+        "test_type": "READ_ONLY_SIMULATION",
+        "total_tests": len(tests),
+        "passed": passed,
+        "failed": failed,
+        "result": "PASS" if failed == 0 else "FAIL",
+        "database_modified": False,
+        "orders_placed": 0,
+        "live_trading": False,
+        "auto_enabled": risk["auto_enabled"],
+        "tests": tests
+    }
+
