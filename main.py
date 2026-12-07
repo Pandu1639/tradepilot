@@ -110,6 +110,12 @@ class AutoSettingsUpdate(BaseModel):
     enabled: bool
 
 
+class StopLossUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    symbol: str = Field(min_length=1, max_length=20)
+    stop_loss: Decimal = Field(gt=0, le=10000000)
+
+
 def get_risk_snapshot(conn):
     row = conn.execute("""
         SELECT enabled, max_daily_buys, max_open_positions,
@@ -371,6 +377,59 @@ def get_positions():
              "stop_loss": float(r[3]) if r[3] is not None else None}
             for r in rows
         ]}
+
+
+@app.post("/paper/positions/stop-loss")
+def update_position_stop_loss(data: StopLossUpdate):
+    """Set or update a long paper position's stop-loss within the configured risk cap."""
+    symbol = data.symbol.strip().upper()
+    if not symbol or not all(c.isalnum() or c in "&.-" for c in symbol):
+        raise HTTPException(400, "Invalid stock symbol.")
+
+    stop_loss = money(data.stop_loss)
+    with get_db() as conn:
+        position = conn.execute("""
+            SELECT quantity, average_price, stop_loss
+            FROM paper_positions WHERE symbol=%s FOR UPDATE
+        """, (symbol,)).fetchone()
+        if not position:
+            raise HTTPException(404, f"No open paper position found for {symbol}.")
+
+        quantity = int(position[0])
+        average_price = money(position[1])
+        if stop_loss >= average_price:
+            raise HTTPException(422, "For a long position, Stop-Loss must be below average price.")
+
+        settings = conn.execute("""
+            SELECT max_trade_risk FROM paper_auto_settings WHERE id=1
+        """).fetchone()
+        if not settings:
+            raise HTTPException(500, "Risk settings not initialized.")
+        max_risk = money(settings[0])
+        position_risk = money((average_price - stop_loss) * quantity)
+        if position_risk <= 0 or position_risk > max_risk:
+            raise HTTPException(
+                403,
+                f"Position risk ₹{position_risk} exceeds maximum ₹{max_risk}."
+            )
+
+        conn.execute("""
+            UPDATE paper_positions SET stop_loss=%s, updated_at=NOW()
+            WHERE symbol=%s
+        """, (stop_loss, symbol))
+
+        return {
+            "message": "Paper position Stop-Loss saved.",
+            "symbol": symbol,
+            "quantity": quantity,
+            "average_price": float(average_price),
+            "stop_loss": float(stop_loss),
+            "estimated_position_risk": float(position_risk),
+            "max_trade_risk": float(max_risk),
+            "mode": "PAPER",
+            "live_trading": False,
+            "auto_enabled": False,
+        }
 
 
 @app.get("/paper/trades")
