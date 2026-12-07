@@ -77,7 +77,7 @@ h1{font-size:25px;margin:0 0 7px}h3{font-size:15px}.grid{display:grid;grid-templ
 
 <section id="risk" class="section">
  <h1>Risk Manager</h1><p class="muted">Paper account safety controls · Live trading disabled</p>
- <div class="risk-status"><span class="signal HOLD" id="autoStatus">AUTO ENGINE OFF</span><button class="btn secondary" onclick="refreshRisk()">↻ Refresh Risk</button></div>
+ <div class="risk-status"><span class="signal HOLD" id="autoStatus">AUTO ENGINE OFF</span><button class="btn secondary" id="refreshRiskButton" type="button">↻ Refresh Risk</button></div>
  <div class="grid">
   <div class="card"><div class="metric-label">DAILY BUY ENTRIES</div><div class="risk-value" id="riskBuys">— / 5</div><div class="risk-note" id="riskRemaining">Loading...</div></div>
   <div class="card"><div class="metric-label">OPEN POSITIONS</div><div class="risk-value" id="riskPositions">— / 1</div></div>
@@ -107,7 +107,7 @@ document.querySelectorAll(".nav").forEach(b=>b.addEventListener("click",()=>show
 function empty(cols){return `<tr><td colspan="${cols}" class="empty">No records yet</td></tr>`;}
 function dateFmt(v){const d=new Date(v);return Number.isNaN(d.getTime())?"—":d.toLocaleString("en-IN");}
 async function refreshData(){
- try{  const [s,p,t]=await Promise.all([get("/paper/status"),get("/paper/positions"),get("/paper/trades")]);
+ try{const [s,p,t]=await Promise.all([get("/paper/status"),get("/paper/positions"),get("/paper/trades")]);
   document.getElementById("connection").textContent="● Backend Connected";
   document.getElementById("capital").textContent=money(s.capital);document.getElementById("cash").textContent=money(s.cash);document.getElementById("invested").textContent=money(s.invested);document.getElementById("pnl").textContent=money(s.realized_pnl);document.getElementById("count").textContent=s.open_positions;
   const ps=p.positions||[],ts=t.trades||[];
@@ -118,13 +118,14 @@ async function refreshData(){
   document.getElementById("historyTable").innerHTML=ts.length?ts.map(x=>`<tr><td>${esc(x.symbol)}</td><td>${esc(x.side)}</td><td>${x.quantity}</td><td>${money(x.price)}</td><td>${money(x.total)}</td><td>${dateFmt(x.time)}</td></tr>`).join(""):empty(6);
  }catch(e){document.getElementById("connection").textContent="● Backend Disconnected";document.getElementById("connection").style.color="var(--red)";console.error(e);}
 }
-function updateRiskEstimate(){
+ function updateRiskEstimate(){
  const p=Number(document.getElementById("price").value),s=Number(document.getElementById("stopLoss").value),q=Number(document.getElementById("quantity").value);
  const el=document.getElementById("riskEstimate");
  if(p>0&&s>0&&s<p&&Number.isInteger(q)&&q>0){const r=(p-s)*q;el.textContent=money(r)+" total position risk";el.style.color=r<=10?"var(--green)":"var(--red)";}
  else{el.textContent="Enter valid entry price and Stop-Loss below entry";el.style.color="var(--muted)";}
 }
 ["price","stopLoss","quantity"].forEach(id=>document.getElementById(id).addEventListener("input",updateRiskEstimate));
+
 async function placeOrder(side){
  const msg=document.getElementById("orderMessage"),symbol=document.getElementById("symbol").value.trim().toUpperCase(),quantity=Number(document.getElementById("quantity").value),price=Number(document.getElementById("price").value),stop=Number(document.getElementById("stopLoss").value);
  if(!/^[A-Z0-9&.-]{1,20}$/.test(symbol)||!Number.isInteger(quantity)||quantity<=0||!Number.isFinite(price)||price<=0){msg.textContent="Enter a valid symbol, quantity and price.";return;}
@@ -133,6 +134,7 @@ async function placeOrder(side){
  try{msg.textContent="Submitting paper order...";const payload={symbol,quantity,price};if(side==="buy")payload.stop_loss=stop;const result=await post("/paper/"+side,payload);msg.textContent=result.message+(result.estimated_position_risk!==undefined?" · Position risk "+money(result.estimated_position_risk):"");await refreshData();if(document.getElementById("risk").classList.contains("active"))await refreshRisk();}
  catch(e){msg.textContent="Error: "+e.message;}
 }
+
 async function runScanner(){
  const btn=document.getElementById("scanButton"),status=document.getElementById("scannerStatus");btn.disabled=true;btn.textContent="Scanning...";
  try{const d=await get("/scanner");scannerResults=d.results||[];document.getElementById("buyCount").textContent=d.buy_signals;document.getElementById("holdCount").textContent=d.hold_signals;document.getElementById("sellCount").textContent=d.sell_signals;document.getElementById("scanCount").textContent=d.total_scanned;
@@ -140,17 +142,86 @@ async function runScanner(){
  status.textContent="Updated "+new Date().toLocaleString("en-IN")+" · "+d.data_errors+" data errors";
  }catch(e){status.textContent="Scanner error: "+e.message;}finally{btn.disabled=false;btn.textContent="↻ Refresh Scanner";}
 }
+
 async function refreshRisk(){
  const msg=document.getElementById("riskActionMessage");
- try{const d=await get("/risk/status");document.getElementById("autoStatus").textContent="AUTO ENGINE OFF";document.getElementById("autoStatus").className="signal HOLD";
- document.getElementById("riskBuys").textContent=`${d.daily_buy_entries} / ${d.max_daily_buys}`;document.getElementById("riskRemaining").textContent=`${d.remaining_buy_entries} BUY entries remaining`;
- document.getElementById("riskPositions").textContent=`${d.open_positions} / ${d.max_open_positions}`;document.getElementById("riskPnl").textContent=money(d.daily_realized_pnl);document.getElementById("riskPnl").style.color=Number(d.daily_realized_pnl)<0?"var(--red)":"var(--green)";
- document.getElementById("riskLossLimit").textContent=money(d.daily_loss_limit);document.getElementById("riskTradeLimit").textContent=money(d.max_trade_risk);document.getElementById("riskEngineMessage").textContent="Auto Engine is hard-locked OFF. Automatic orders cannot run.";
- document.getElementById("emergencyStop").disabled=true;document.getElementById("riskProtection").textContent="PAPER MODE ACTIVE · LIVE TRADING DISABLED · AUTO ENGINE LOCKED OFF";msg.textContent="Risk data updated.";
- }catch(e){msg.textContent="Risk API error: "+e.message;document.getElementById("autoStatus").textContent="STATUS UNAVAILABLE";document.getElementById("autoStatus").className="signal SELL";document.getElementById("emergencyStop").disabled=true;}
+ const btn=document.getElementById("refreshRiskButton");
+
+ if(btn){
+  btn.disabled=true;
+  btn.textContent="Refreshing...";
+ }
+
+ try{
+  const d=await get("/risk/status");
+
+  document.getElementById("autoStatus").textContent=
+   d.auto_enabled?"AUTO ENGINE ON":"AUTO ENGINE OFF";
+  document.getElementById("autoStatus").className="signal HOLD";
+
+  document.getElementById("riskBuys").textContent=
+   `${d.daily_buy_entries} / ${d.max_daily_buys}`;
+
+  document.getElementById("riskRemaining").textContent=
+   `${d.remaining_buy_entries} BUY entries remaining`;
+
+  document.getElementById("riskPositions").textContent=
+   `${d.open_positions} / ${d.max_open_positions}`;
+
+  document.getElementById("riskPnl").textContent=
+   money(d.daily_realized_pnl);
+
+  document.getElementById("riskPnl").style.color=
+   Number(d.daily_realized_pnl)<0?"var(--red)":"var(--green)";
+
+  document.getElementById("riskLossLimit").textContent=
+   money(d.daily_loss_limit);
+
+  document.getElementById("riskTradeLimit").textContent=
+   money(d.max_trade_risk);
+
+  document.getElementById("riskEngineMessage").textContent=
+   "Auto Engine is locked OFF. Automatic orders cannot run.";
+
+  document.getElementById("emergencyStop").disabled=true;
+
+  document.getElementById("riskProtection").textContent=
+   "PAPER MODE ACTIVE · LIVE TRADING DISABLED · AUTO ENGINE LOCKED OFF";
+
+  msg.textContent="Risk data refreshed successfully.";
+
+ }catch(e){
+  msg.textContent="Risk API error: "+e.message;
+  document.getElementById("autoStatus").textContent="STATUS UNAVAILABLE";
+  document.getElementById("autoStatus").className="signal SELL";
+ }finally{
+  if(btn){
+   btn.disabled=false;
+   btn.textContent="↻ Refresh Risk";
+  }
+ }
 }
-async function stopPaperAuto(){const msg=document.getElementById("riskActionMessage");try{const r=await post("/paper/auto/settings",{enabled:false});msg.textContent=r.message;await refreshRisk();}catch(e){msg.textContent="STOP request failed: "+e.message;}}
-refreshData();refreshRisk();setInterval(refreshData,30000);setInterval(()=>{if(document.getElementById("risk").classList.contains("active"))refreshRisk();},30000);
+
+document.getElementById("refreshRiskButton").addEventListener("click",refreshRisk);
+
+async function stopPaperAuto(){
+ const msg=document.getElementById("riskActionMessage");
+ try{
+  const r=await post("/paper/auto/settings",{enabled:false});
+  msg.textContent=r.message;
+  await refreshRisk();
+ }catch(e){
+  msg.textContent="STOP request failed: "+e.message;
+ }
+}
+
+refreshData();
+refreshRisk();
+
+setInterval(refreshData,30000);
+setInterval(()=>{
+ if(document.getElementById("risk").classList.contains("active"))refreshRisk();
+},30000);
 </script>
 </body>
 </html>
