@@ -46,14 +46,14 @@ h1{font-size:25px;margin:0 0 7px}h3{font-size:15px}.grid{display:grid;grid-templ
  </div>
  <div class="grid"><div class="card"><div class="metric-label">OPEN POSITIONS</div><div class="metric" id="count">0</div></div><div class="card"><div class="metric-label">TRADING MODE</div><div class="metric green">PAPER</div></div></div>
  <div class="section-head"><h3>Portfolio Holdings</h3><button class="btn secondary" onclick="showPage('holdings')">View all →</button></div>
- <div class="card table-wrap"><table><thead><tr><th>SYMBOL</th><th>QTY</th><th>AVG PRICE</th><th>INVESTED</th></tr></thead><tbody id="holdingsTable"></tbody></table></div>
+ <div class="card table-wrap"><table><thead><tr><th>SYMBOL</th><th>QTY</th><th>AVG PRICE</th><th>STOP-LOSS</th><th>INVESTED</th></tr></thead><tbody id="holdingsTable"></tbody></table></div>
  <div class="section-head"><h3>Recent Trades</h3><button class="btn secondary" onclick="showPage('history')">History →</button></div>
  <div class="card table-wrap"><table><thead><tr><th>SYMBOL</th><th>TYPE</th><th>QTY</th><th>PRICE</th><th>DATE</th></tr></thead><tbody id="recentTable"></tbody></table></div>
 </section>
 
 <section id="scanner" class="section">
  <h1>AI Market Scanner Pro</h1><p class="muted">NSE stocks · Daily historical candles · Technical analysis</p>
- <div class="grid"><div class="card"><div class="metric-label">BUY SIGNALS</div><div class="metric green" id="buyCount">0</div></div><div class="card"><div class="metric-label">HOLD SIGNALS</div><div class="metric" id="holdCount">0</div></div><div class="card"><div class="metric-label">SELL SIGNALS</div><div class="metric red" id="sellCount">0</div></div><div class="card"><div class="metric-label">SCANNED</div><div class="metric" id="scanCount">0</div></div></div>
+  <div class="grid"><div class="card"><div class="metric-label">BUY SIGNALS</div><div class="metric green" id="buyCount">0</div></div><div class="card"><div class="metric-label">HOLD SIGNALS</div><div class="metric" id="holdCount">0</div></div><div class="card"><div class="metric-label">SELL SIGNALS</div><div class="metric red" id="sellCount">0</div></div><div class="card"><div class="metric-label">SCANNED</div><div class="metric" id="scanCount">0</div></div></div>
  <div class="section-head"><h3>Stock Rankings</h3><button class="btn" id="scanButton" onclick="runScanner()">↻ Refresh Scanner</button></div>
  <div id="scannerCards" class="stock-list"><div class="card empty">Press refresh to load analysis.</div></div><p class="muted" id="scannerStatus"></p>
  <div class="notice">Scanner uses daily historical data, not live intraday prices. Signals are analysis only and are not guaranteed.</div>
@@ -107,12 +107,11 @@ document.querySelectorAll(".nav").forEach(b=>b.addEventListener("click",()=>show
 function empty(cols){return `<tr><td colspan="${cols}" class="empty">No records yet</td></tr>`;}
 function dateFmt(v){const d=new Date(v);return Number.isNaN(d.getTime())?"—":d.toLocaleString("en-IN");}
 async function refreshData(){
- try{
-  const [s,p,t]=await Promise.all([get("/paper/status"),get("/paper/positions"),get("/paper/trades")]);
+ try{  const [s,p,t]=await Promise.all([get("/paper/status"),get("/paper/positions"),get("/paper/trades")]);
   document.getElementById("connection").textContent="● Backend Connected";
   document.getElementById("capital").textContent=money(s.capital);document.getElementById("cash").textContent=money(s.cash);document.getElementById("invested").textContent=money(s.invested);document.getElementById("pnl").textContent=money(s.realized_pnl);document.getElementById("count").textContent=s.open_positions;
   const ps=p.positions||[],ts=t.trades||[];
-  const hr=ps.length?ps.map(x=>`<tr><td>${esc(x.symbol)}</td><td>${x.quantity}</td><td>${money(x.average_price)}</td><td>${money(Number(x.quantity)*Number(x.average_price))}</td></tr>`).join(""):empty(4);
+  const hr=ps.length?ps.map(x=>`<tr><td>${esc(x.symbol)}</td><td>${x.quantity}</td><td>${money(x.average_price)}</td><td class="${x.stop_loss!==null&&x.stop_loss!==undefined?"red":"muted"}">${money(x.stop_loss)}</td><td>${money(Number(x.quantity)*Number(x.average_price))}</td></tr>`).join(""):empty(5);
   document.getElementById("holdingsTable").innerHTML=hr;
   document.getElementById("allHoldings").innerHTML=ps.length?ps.map(x=>`<tr><td>${esc(x.symbol)}</td><td>${x.quantity}</td><td>${money(x.average_price)}</td><td>${money(x.stop_loss)}</td><td>${money(Number(x.quantity)*Number(x.average_price))}</td></tr>`).join(""):empty(5);
   document.getElementById("recentTable").innerHTML=ts.length?ts.slice(0,5).map(x=>`<tr><td>${esc(x.symbol)}</td><td class="${x.side==="BUY"?"green":"red"}">${esc(x.side)}</td><td>${x.quantity}</td><td>${money(x.price)}</td><td>${dateFmt(x.time)}</td></tr>`).join(""):empty(5);
