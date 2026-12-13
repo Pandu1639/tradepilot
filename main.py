@@ -14,23 +14,8 @@ import requests
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field, ConfigDict
-from pydantic import BaseModel, Field, ConfigDict
 
 
-# ==========================================
-# TRADEPILOT AI PRO
-# PAPER TRADING BACKEND
-# ==========================================
-
-app = FastAPI(title="TradePilot AI Pro")
-
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=False,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
 
 # ==============================
 # GROWW MARKET DATA INTEGRATION
@@ -52,7 +37,7 @@ def groww_get_access_token():
     if not GROWW_API_KEY or not GROWW_API_SECRET:
         raise HTTPException(
             status_code=503,
-            detail="Groww API credentials are not configured in Render."
+            detail="Groww API credentials are missing in Render."
         )
 
     with _groww_lock:
@@ -60,6 +45,7 @@ def groww_get_access_token():
             return _groww_token
 
         timestamp = str(int(time.time()))
+
         checksum = hashlib.sha256(
             (GROWW_API_SECRET + timestamp).encode("utf-8")
         ).hexdigest()
@@ -76,35 +62,34 @@ def groww_get_access_token():
                     "checksum": checksum,
                     "timestamp": timestamp
                 },
-                timeout=15
+                timeout=20
             )
 
             response.raise_for_status()
             data = response.json()
 
             token = data.get("token")
-            if data.get("status") == "FAILURE" or not token:
+
+            if not token or data.get("status") == "FAILURE":
                 raise HTTPException(
                     status_code=502,
-                    detail="Groww authentication failed. Check daily approval."
+                    detail="Groww did not return an access token."
                 )
 
             _groww_token = token
 
-            # Refresh token 5 minutes before expiry.
             expiry = data.get("expiry")
+
             if expiry:
                 try:
                     expiry_dt = datetime.fromisoformat(
                         expiry.replace("Z", "+00:00")
                     )
-                    if expiry_dt.tzinfo:
-                        expiry_timestamp = expiry_dt.timestamp()
-                    else:
-                        expiry_timestamp = time.mktime(
-                            expiry_dt.timetuple()
-                        )
-                    _groww_token_expiry = expiry_timestamp - 300
+
+                    _groww_token_expiry = (
+                        expiry_dt.timestamp() - 300
+                    )
+
                 except (ValueError, TypeError):
                     _groww_token_expiry = time.time() + 3600
             else:
@@ -112,28 +97,29 @@ def groww_get_access_token():
 
             return _groww_token
 
-       
-except requests.HTTPError as exc:
-    status = exc.response.status_code if exc.response is not None else "unknown"
-    try:
-        error_data = exc.response.json()
-        error_message = error_data.get("error", {}).get(
-            "message", "Groww rejected authentication."
-        )
-    except Exception:
-        error_message = "Groww rejected authentication."
+        except requests.HTTPError as exc:
+            status = (
+                exc.response.status_code
+                if exc.response is not None
+                else "unknown"
+            )
 
-    raise HTTPException(
-        status_code=502,
-        detail=f"Groww HTTP {status}: {error_message}"
-    )
+            raise HTTPException(
+                status_code=502,
+                detail=f"Groww authentication HTTP error: {status}"
+            )
 
-except requests.RequestException as exc:
-    raise HTTPException(
-        status_code=502,
-        detail=f"Groww connection error: {type(exc).__name__}"
-    )
+        except requests.RequestException as exc:
+            raise HTTPException(
+                status_code=502,
+                detail=f"Groww connection error: {type(exc).__name__}"
+            )
 
+        except ValueError:
+            raise HTTPException(
+                status_code=502,
+                detail="Groww returned an invalid authentication response."
+            )
 
 
 def groww_request(endpoint, params):
@@ -152,20 +138,33 @@ def groww_request(endpoint, params):
         )
 
         response.raise_for_status()
+
         data = response.json()
 
         if data.get("status") == "FAILURE":
             raise HTTPException(
                 status_code=502,
-                detail="Groww API returned a failure response."
+                detail="Groww market data request failed."
             )
 
         return data.get("payload", {})
 
-    except requests.RequestException:
+    except requests.HTTPError as exc:
+        status = (
+            exc.response.status_code
+            if exc.response is not None
+            else "unknown"
+        )
+
         raise HTTPException(
             status_code=502,
-            detail="Groww market data request failed."
+            detail=f"Groww market data HTTP error: {status}"
+        )
+
+    except requests.RequestException as exc:
+        raise HTTPException(
+            status_code=502,
+            detail=f"Groww market data connection error: {type(exc).__name__}"
         )
 
 
@@ -173,6 +172,7 @@ def groww_request(endpoint, params):
 def groww_status():
     try:
         groww_get_access_token()
+
         return {
             "connected": True,
             "provider": "Groww",
@@ -182,13 +182,14 @@ def groww_status():
             "order_execution": False,
             "message": "Groww authentication successful."
         }
+
     except HTTPException as exc:
         return {
             "connected": False,
             "provider": "Groww",
             "market_data": False,
             "order_execution": False,
-            "message": str(exc.detail)
+            "message": exc.detail
         }
 
 
@@ -218,7 +219,8 @@ def groww_ltp(
         )
 
     exchange_symbols = [
-        f"{exchange}_{symbol}" for symbol in symbol_list
+        f"{exchange}_{symbol}"
+        for symbol in symbol_list
     ]
 
     payload = groww_request(
@@ -277,7 +279,7 @@ def groww_candles(
     if not symbol or len(symbol) > 30:
         raise HTTPException(
             status_code=400,
-            detail="Invalid trading symbol."
+            detail="Invalid stock symbol."
         )
 
     end_time = datetime.now()
@@ -305,6 +307,7 @@ def groww_candles(
         "retrieved_at": datetime.utcnow().isoformat() + "Z",
         "order_execution": False
     }
+
 
 DATABASE_URL = os.getenv("DATABASE_URL")
 
