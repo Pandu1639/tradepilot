@@ -112,11 +112,28 @@ def groww_get_access_token():
 
             return _groww_token
 
-        except requests.RequestException:
-            raise HTTPException(
-                status_code=502,
-                detail="Unable to authenticate with Groww API."
-            )
+       
+except requests.HTTPError as exc:
+    status = exc.response.status_code if exc.response is not None else "unknown"
+    try:
+        error_data = exc.response.json()
+        error_message = error_data.get("error", {}).get(
+            "message", "Groww rejected authentication."
+        )
+    except Exception:
+        error_message = "Groww rejected authentication."
+
+    raise HTTPException(
+        status_code=502,
+        detail=f"Groww HTTP {status}: {error_message}"
+    )
+
+except requests.RequestException as exc:
+    raise HTTPException(
+        status_code=502,
+        detail=f"Groww connection error: {type(exc).__name__}"
+    )
+
 
 
 def groww_request(endpoint, params):
