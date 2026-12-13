@@ -32,6 +32,263 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+# ==============================
+# GROWW MARKET DATA INTEGRATION
+# SIGNAL ONLY - NO ORDER EXECUTION
+# ==============================
+
+GROWW_BASE_URL = "https://api.groww.in"
+GROWW_API_KEY = os.getenv("GROWW_API_KEY")
+GROWW_API_SECRET = os.getenv("GROWW_API_SECRET")
+
+_groww_token = None
+_groww_token_expiry = 0
+_groww_lock = threading.Lock()
+
+
+def groww_get_access_token():
+    global _groww_token, _groww_token_expiry
+
+    if not GROWW_API_KEY or not GROWW_API_SECRET:
+        raise HTTPException(
+            status_code=503,
+            detail="Groww API credentials are not configured in Render."
+        )
+
+    with _groww_lock:
+        if _groww_token and time.time() < _groww_token_expiry:
+            return _groww_token
+
+        timestamp = str(int(time.time()))
+        checksum = hashlib.sha256(
+            (GROWW_API_SECRET + timestamp).encode("utf-8")
+        ).hexdigest()
+
+        try:
+            response = requests.post(
+                f"{GROWW_BASE_URL}/v1/token/api/access",
+                headers={
+                    "Authorization": f"Bearer {GROWW_API_KEY}",
+                    "Content-Type": "application/json"
+                },
+                json={
+                    "key_type": "approval",
+                    "checksum": checksum,
+                    "timestamp": timestamp
+                },
+                timeout=15
+            )
+
+            response.raise_for_status()
+            data = response.json()
+
+            token = data.get("token")
+            if data.get("status") == "FAILURE" or not token:
+                raise HTTPException(
+                    status_code=502,
+                    detail="Groww authentication failed. Check daily approval."
+                )
+
+            _groww_token = token
+
+            # Refresh token 5 minutes before expiry.
+            expiry = data.get("expiry")
+            if expiry:
+                try:
+                    expiry_dt = datetime.fromisoformat(
+                        expiry.replace("Z", "+00:00")
+                    )
+                    if expiry_dt.tzinfo:
+                        expiry_timestamp = expiry_dt.timestamp()
+                    else:
+                        expiry_timestamp = time.mktime(
+                            expiry_dt.timetuple()
+                        )
+                    _groww_token_expiry = expiry_timestamp - 300
+                except (ValueError, TypeError):
+                    _groww_token_expiry = time.time() + 3600
+            else:
+                _groww_token_expiry = time.time() + 3600
+
+            return _groww_token
+
+        except requests.RequestException:
+            raise HTTPException(
+                status_code=502,
+                detail="Unable to authenticate with Groww API."
+            )
+
+
+def groww_request(endpoint, params):
+    token = groww_get_access_token()
+
+    try:
+        response = requests.get(
+            f"{GROWW_BASE_URL}{endpoint}",
+            headers={
+                "Authorization": f"Bearer {token}",
+                "Accept": "application/json",
+                "X-API-VERSION": "1.0"
+            },
+            params=params,
+            timeout=20
+        )
+
+        response.raise_for_status()
+        data = response.json()
+
+        if data.get("status") == "FAILURE":
+            raise HTTPException(
+                status_code=502,
+                detail="Groww API returned a failure response."
+            )
+
+        return data.get("payload", {})
+
+    except requests.RequestException:
+        raise HTTPException(
+            status_code=502,
+            detail="Groww market data request failed."
+        )
+
+
+@app.get("/groww/status")
+def groww_status():
+    try:
+        groww_get_access_token()
+        return {
+            "connected": True,
+            "provider": "Groww",
+            "market_data": True,
+            "exchanges": ["NSE", "BSE"],
+            "segment": "CASH",
+            "order_execution": False,
+            "message": "Groww authentication successful."
+        }
+    except HTTPException as exc:
+        return {
+            "connected": False,
+            "provider": "Groww",
+            "market_data": False,
+            "order_execution": False,
+            "message": str(exc.detail)
+        }
+
+
+@app.get("/groww/ltp")
+def groww_ltp(
+    symbols: str,
+    exchange: str = "NSE"
+):
+    exchange = exchange.upper()
+
+    if exchange not in ("NSE", "BSE"):
+        raise HTTPException(
+            status_code=400,
+            detail="Exchange must be NSE or BSE."
+        )
+
+    symbol_list = [
+        item.strip().upper()
+        for item in symbols.split(",")
+        if item.strip()
+    ]
+
+    if not symbol_list or len(symbol_list) > 50:
+        raise HTTPException(
+            status_code=400,
+            detail="Provide between 1 and 50 symbols."
+        )
+
+    exchange_symbols = [
+        f"{exchange}_{symbol}" for symbol in symbol_list
+    ]
+
+    payload = groww_request(
+        "/v1/live-data/ltp",
+        {
+            "segment": "CASH",
+            "exchange_symbols": ",".join(exchange_symbols)
+        }
+    )
+
+    return {
+        "provider": "Groww",
+        "exchange": exchange,
+        "segment": "CASH",
+        "data": payload,
+        "order_execution": False,
+        "retrieved_at": datetime.utcnow().isoformat() + "Z"
+    }
+
+
+@app.get("/groww/candles")
+def groww_candles(
+    symbol: str,
+    exchange: str = "NSE",
+    interval: str = "5minute",
+    days: int = 7
+):
+    exchange = exchange.upper()
+
+    allowed_intervals = {
+        "1minute", "2minute", "3minute",
+        "5minute", "10minute", "15minute",
+        "30minute", "1hour", "4hour", "1day"
+    }
+
+    if exchange not in ("NSE", "BSE"):
+        raise HTTPException(
+            status_code=400,
+            detail="Exchange must be NSE or BSE."
+        )
+
+    if interval not in allowed_intervals:
+        raise HTTPException(
+            status_code=400,
+            detail="Unsupported candle interval."
+        )
+
+    if days < 1 or days > 30:
+        raise HTTPException(
+            status_code=400,
+            detail="Days must be between 1 and 30."
+        )
+
+    symbol = symbol.strip().upper()
+
+    if not symbol or len(symbol) > 30:
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid trading symbol."
+        )
+
+    end_time = datetime.now()
+    start_time = end_time - timedelta(days=days)
+
+    payload = groww_request(
+        "/v1/historical/candles",
+        {
+            "exchange": exchange,
+            "segment": "CASH",
+            "groww_symbol": f"{exchange}-{symbol}",
+            "start_time": start_time.strftime("%Y-%m-%d %H:%M:%S"),
+            "end_time": end_time.strftime("%Y-%m-%d %H:%M:%S"),
+            "candle_interval": interval
+        }
+    )
+
+    return {
+        "provider": "Groww",
+        "exchange": exchange,
+        "symbol": symbol,
+        "interval": interval,
+        "candles": payload.get("candles", []),
+        "closing_price": payload.get("closing_price"),
+        "retrieved_at": datetime.utcnow().isoformat() + "Z",
+        "order_execution": False
+    }
+
 DATABASE_URL = os.getenv("DATABASE_URL")
 
 INITIAL_CAPITAL = Decimal("1000.00")
