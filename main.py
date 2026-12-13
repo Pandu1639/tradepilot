@@ -16,6 +16,20 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field, ConfigDict
 
 
+# ==========================================
+# FASTAPI APPLICATION
+# ==========================================
+
+app = FastAPI(title="TradePilot AI Pro")
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=False,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
 
 # ==============================
 # GROWW MARKET DATA INTEGRATION
@@ -45,7 +59,6 @@ def groww_get_access_token():
             return _groww_token
 
         timestamp = str(int(time.time()))
-
         checksum = hashlib.sha256(
             (GROWW_API_SECRET + timestamp).encode("utf-8")
         ).hexdigest()
@@ -64,12 +77,10 @@ def groww_get_access_token():
                 },
                 timeout=20
             )
-
             response.raise_for_status()
             data = response.json()
 
             token = data.get("token")
-
             if not token or data.get("status") == "FAILURE":
                 raise HTTPException(
                     status_code=502,
@@ -77,7 +88,6 @@ def groww_get_access_token():
                 )
 
             _groww_token = token
-
             expiry = data.get("expiry")
 
             if expiry:
@@ -85,11 +95,7 @@ def groww_get_access_token():
                     expiry_dt = datetime.fromisoformat(
                         expiry.replace("Z", "+00:00")
                     )
-
-                    _groww_token_expiry = (
-                        expiry_dt.timestamp() - 300
-                    )
-
+                    _groww_token_expiry = expiry_dt.timestamp() - 300
                 except (ValueError, TypeError):
                     _groww_token_expiry = time.time() + 3600
             else:
@@ -97,24 +103,23 @@ def groww_get_access_token():
 
             return _groww_token
 
+        except HTTPException:
+            raise
         except requests.HTTPError as exc:
             status = (
                 exc.response.status_code
                 if exc.response is not None
                 else "unknown"
             )
-
             raise HTTPException(
                 status_code=502,
                 detail=f"Groww authentication HTTP error: {status}"
             )
-
         except requests.RequestException as exc:
             raise HTTPException(
                 status_code=502,
                 detail=f"Groww connection error: {type(exc).__name__}"
             )
-
         except ValueError:
             raise HTTPException(
                 status_code=502,
@@ -136,35 +141,40 @@ def groww_request(endpoint, params):
             params=params,
             timeout=20
         )
-
         response.raise_for_status()
-
         data = response.json()
 
-        if data.get("status") == "FAILURE":
+        if isinstance(data, dict) and data.get("status") == "FAILURE":
             raise HTTPException(
                 status_code=502,
                 detail="Groww market data request failed."
             )
 
-        return data.get("payload", {})
+        if isinstance(data, dict):
+            return data.get("payload", data)
+        return data
 
+    except HTTPException:
+        raise
     except requests.HTTPError as exc:
         status = (
             exc.response.status_code
             if exc.response is not None
             else "unknown"
         )
-
         raise HTTPException(
             status_code=502,
             detail=f"Groww market data HTTP error: {status}"
         )
-
     except requests.RequestException as exc:
         raise HTTPException(
             status_code=502,
             detail=f"Groww market data connection error: {type(exc).__name__}"
+        )
+    except ValueError:
+        raise HTTPException(
+            status_code=502,
+            detail="Groww returned an invalid market data response."
         )
 
 
@@ -172,7 +182,6 @@ def groww_request(endpoint, params):
 def groww_status():
     try:
         groww_get_access_token()
-
         return {
             "connected": True,
             "provider": "Groww",
@@ -182,7 +191,6 @@ def groww_status():
             "order_execution": False,
             "message": "Groww authentication successful."
         }
-
     except HTTPException as exc:
         return {
             "connected": False,
@@ -194,12 +202,8 @@ def groww_status():
 
 
 @app.get("/groww/ltp")
-def groww_ltp(
-    symbols: str,
-    exchange: str = "NSE"
-):
+def groww_ltp(symbols: str, exchange: str = "NSE"):
     exchange = exchange.upper()
-
     if exchange not in ("NSE", "BSE"):
         raise HTTPException(
             status_code=400,
@@ -211,18 +215,13 @@ def groww_ltp(
         for item in symbols.split(",")
         if item.strip()
     ]
-
     if not symbol_list or len(symbol_list) > 50:
         raise HTTPException(
             status_code=400,
             detail="Provide between 1 and 50 symbols."
         )
 
-    exchange_symbols = [
-        f"{exchange}_{symbol}"
-        for symbol in symbol_list
-    ]
-
+    exchange_symbols = [f"{exchange}_{symbol}" for symbol in symbol_list]
     payload = groww_request(
         "/v1/live-data/ltp",
         {
@@ -249,11 +248,10 @@ def groww_candles(
     days: int = 7
 ):
     exchange = exchange.upper()
-
     allowed_intervals = {
-        "1minute", "2minute", "3minute",
-        "5minute", "10minute", "15minute",
-        "30minute", "1hour", "4hour", "1day"
+        "1minute", "2minute", "3minute", "5minute",
+        "10minute", "15minute", "30minute",
+        "1hour", "4hour", "1day"
     }
 
     if exchange not in ("NSE", "BSE"):
@@ -261,13 +259,11 @@ def groww_candles(
             status_code=400,
             detail="Exchange must be NSE or BSE."
         )
-
     if interval not in allowed_intervals:
         raise HTTPException(
             status_code=400,
             detail="Unsupported candle interval."
         )
-
     if days < 1 or days > 30:
         raise HTTPException(
             status_code=400,
@@ -275,7 +271,6 @@ def groww_candles(
         )
 
     symbol = symbol.strip().upper()
-
     if not symbol or len(symbol) > 30:
         raise HTTPException(
             status_code=400,
@@ -297,6 +292,9 @@ def groww_candles(
         }
     )
 
+    if not isinstance(payload, dict):
+        payload = {"candles": payload}
+
     return {
         "provider": "Groww",
         "exchange": exchange,
@@ -312,7 +310,6 @@ def groww_candles(
 DATABASE_URL = os.getenv("DATABASE_URL")
 
 INITIAL_CAPITAL = Decimal("1000.00")
-
 LIVE_TRADING_ENABLED = False
 
 DEFAULT_DAILY_LOSS_LIMIT = Decimal("20.00")
@@ -350,18 +347,15 @@ def initialize_db():
 
 def ensure_auto_tables():
     with get_db() as conn:
-
         conn.execute("""
             ALTER TABLE paper_trades
             ADD COLUMN IF NOT EXISTS trade_source
             TEXT NOT NULL DEFAULT 'MANUAL'
         """)
-
         conn.execute("""
             ALTER TABLE paper_positions
             ADD COLUMN IF NOT EXISTS stop_loss NUMERIC
         """)
-
         conn.execute("""
             CREATE TABLE IF NOT EXISTS paper_auto_settings (
                 id INTEGER PRIMARY KEY,
@@ -373,7 +367,6 @@ def ensure_auto_tables():
                 updated_at TIMESTAMPTZ DEFAULT NOW()
             )
         """)
-
         conn.execute("""
             INSERT INTO paper_auto_settings
                 (id, enabled, max_daily_buys,
@@ -382,14 +375,12 @@ def ensure_auto_tables():
             VALUES (1, FALSE, 5, 1, 20, 10)
             ON CONFLICT (id) DO NOTHING
         """)
-
-        # Safety: Auto Engine always OFF after deployment.
+        # Keep the paper order Auto Engine disabled after every deployment.
         conn.execute("""
             UPDATE paper_auto_settings
             SET enabled = FALSE, updated_at = NOW()
             WHERE id = 1
         """)
-
         conn.execute("""
             CREATE TABLE IF NOT EXISTS paper_auto_positions (
                 symbol TEXT PRIMARY KEY,
@@ -414,14 +405,11 @@ def startup():
 
 class Order(BaseModel):
     model_config = ConfigDict(extra="forbid")
-
     symbol: str = Field(min_length=1, max_length=20)
     quantity: int = Field(gt=0, le=100000)
     price: Decimal = Field(gt=0, le=10000000)
     stop_loss: Decimal | None = Field(
-        default=None,
-        gt=0,
-        le=10000000
+        default=None, gt=0, le=10000000
     )
 
 
@@ -431,7 +419,6 @@ class AutoSettingsUpdate(BaseModel):
 
 class StopLossUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
-
     symbol: str = Field(min_length=1, max_length=20)
     stop_loss: Decimal = Field(gt=0, le=10000000)
 
@@ -441,7 +428,6 @@ class StopLossUpdate(BaseModel):
 # ==========================================
 
 def get_risk_snapshot(conn):
-
     row = conn.execute("""
         SELECT enabled, max_daily_buys, max_open_positions,
                daily_loss_limit, max_trade_risk
@@ -468,9 +454,9 @@ def get_risk_snapshot(conn):
               (NOW() AT TIME ZONE 'Asia/Kolkata')::date
     """).fetchone()[0]
 
-    positions = conn.execute("""
-        SELECT COUNT(*) FROM paper_positions
-    """).fetchone()[0]
+    positions = conn.execute(
+        "SELECT COUNT(*) FROM paper_positions"
+    ).fetchone()[0]
 
     return {
         "auto_enabled": bool(row[0]),
@@ -481,30 +467,20 @@ def get_risk_snapshot(conn):
         "daily_buy_entries": int(buys),
         "daily_realized_pnl": float(pnl),
         "open_positions": int(positions),
-        "remaining_buy_entries": max(
-            0, int(row[1]) - int(buys)
-        ),
+        "remaining_buy_entries": max(0, int(row[1]) - int(buys)),
         "mode": "PAPER",
         "live_trading": False
     }
 
 
-def enforce_buy_guards(
-    conn, symbol, quantity, price, stop_loss
-):
-
+def enforce_buy_guards(conn, symbol, quantity, price, stop_loss):
     risk = get_risk_snapshot(conn)
 
     if risk["daily_buy_entries"] >= risk["max_daily_buys"]:
-        raise HTTPException(
-            403,
-            "Daily BUY limit reached (5 entries)."
-        )
-
+        raise HTTPException(403, "Daily BUY limit reached (5 entries).")
     if risk["daily_realized_pnl"] <= -risk["daily_loss_limit"]:
         raise HTTPException(
-            403,
-            "Daily loss limit reached. New BUY orders blocked."
+            403, "Daily loss limit reached. New BUY orders blocked."
         )
 
     existing = conn.execute("""
@@ -518,15 +494,11 @@ def enforce_buy_guards(
         not existing
         and risk["open_positions"] >= risk["max_open_positions"]
     ):
-        raise HTTPException(
-            403,
-            "Maximum open positions reached."
-        )
+        raise HTTPException(403, "Maximum open positions reached.")
 
     if stop_loss is None:
         raise HTTPException(
-            422,
-            "Stop-Loss is required for every BUY order."
+            422, "Stop-Loss is required for every BUY order."
         )
 
     stop_loss = money(stop_loss)
@@ -534,23 +506,19 @@ def enforce_buy_guards(
 
     if stop_loss >= price:
         raise HTTPException(
-            422,
-            "For a BUY, Stop-Loss must be below entry price."
+            422, "For a BUY, Stop-Loss must be below entry price."
         )
 
     max_risk = money(risk["max_trade_risk"])
 
     if existing:
-
         old_qty, old_avg, old_stop = existing
-
         if old_stop is None:
             raise HTTPException(
                 409,
                 "This legacy holding has no saved Stop-Loss. "
                 "Close it before adding more shares."
             )
-
         if money(old_stop) != stop_loss:
             raise HTTPException(
                 409,
@@ -559,29 +527,21 @@ def enforce_buy_guards(
             )
 
         new_qty = int(old_qty) + int(quantity)
-
         new_avg = money(
             (
                 Decimal(old_qty) * Decimal(str(old_avg))
                 + money(price) * int(quantity)
             ) / new_qty
         )
-
-        total_risk = money(
-            (new_avg - stop_loss) * new_qty
-        )
-
+        total_risk = money((new_avg - stop_loss) * new_qty)
     else:
-
-        total_risk = money(
-            (price - stop_loss) * int(quantity)
-        )
+        total_risk = money((price - stop_loss) * int(quantity))
 
     if total_risk <= 0 or total_risk > max_risk:
         raise HTTPException(
             403,
-            f"Trade risk ₹{total_risk} exceeds maximum "
-            f"₹{max_risk}. Reduce quantity or adjust Stop-Loss."
+            f"Trade risk ₹{total_risk} exceeds maximum ₹{max_risk}. "
+            "Reduce quantity or adjust Stop-Loss."
         )
 
     return existing, stop_loss, total_risk
@@ -592,102 +552,57 @@ def enforce_buy_guards(
 # ==========================================
 
 def execute_paper_buy(
-    conn,
-    symbol,
-    quantity,
-    price,
-    source="MANUAL",
-    stop_loss=None,
-    target_price=None
+    conn, symbol, quantity, price, source="MANUAL",
+    stop_loss=None, target_price=None
 ):
-
     symbol = symbol.strip().upper()
-
-    if not symbol or not all(
-        c.isalnum() or c in "&.-" for c in symbol
-    ):
+    if not symbol or not all(c.isalnum() or c in "&.-" for c in symbol):
         raise HTTPException(400, "Invalid stock symbol.")
 
     price = money(price)
     quantity = int(quantity)
-
     if quantity <= 0 or price <= 0:
         raise HTTPException(400, "Invalid BUY order.")
 
     account = conn.execute("""
-        SELECT cash
-        FROM paper_accounts
-        WHERE id = 1
-        FOR UPDATE
+        SELECT cash FROM paper_accounts
+        WHERE id = 1 FOR UPDATE
     """).fetchone()
-
     if not account:
-        raise HTTPException(
-            500,
-            "Paper account not initialized."
-        )
+        raise HTTPException(500, "Paper account not initialized.")
 
     existing, stop_loss, total_risk = enforce_buy_guards(
         conn, symbol, quantity, price, stop_loss
     )
 
     if source == "AUTO":
-        raise HTTPException(
-            403,
-            "Auto Engine is disabled for safety."
-        )
+        raise HTTPException(403, "Auto Engine is disabled for safety.")
 
     cost = money(price * quantity)
     cash = money(account[0])
-
     if cost > cash:
-        raise HTTPException(
-            400,
-            "Insufficient virtual cash."
-        )
+        raise HTTPException(400, "Insufficient virtual cash.")
 
     if existing:
-
         old_qty, old_avg, _old_stop = existing
-
         new_qty = int(old_qty) + quantity
-
         new_avg = money(
-            (
-                Decimal(old_qty) * Decimal(str(old_avg))
-                + cost
-            ) / new_qty
+            (Decimal(old_qty) * Decimal(str(old_avg)) + cost) / new_qty
         )
-
         conn.execute("""
             UPDATE paper_positions
-            SET quantity=%s,
-                average_price=%s,
-                stop_loss=%s,
-                updated_at=NOW()
+            SET quantity=%s, average_price=%s,
+                stop_loss=%s, updated_at=NOW()
             WHERE symbol=%s
-        """, (
-            new_qty,
-            new_avg,
-            stop_loss,
-            symbol
-        ))
-
+        """, (new_qty, new_avg, stop_loss, symbol))
     else:
-
         conn.execute("""
             INSERT INTO paper_positions
                 (symbol, quantity, average_price, stop_loss)
             VALUES (%s, %s, %s, %s)
-        """, (
-            symbol,
-            quantity,
-            price,
-            stop_loss
-        ))
+        """, (symbol, quantity, price, stop_loss))
 
     new_cash = money(cash - cost)
-
     conn.execute("""
         UPDATE paper_accounts
         SET cash=%s, updated_at=NOW()
@@ -698,12 +613,7 @@ def execute_paper_buy(
         INSERT INTO paper_trades
             (symbol, side, quantity, price, total, trade_source)
         VALUES (%s, 'BUY', %s, %s, %s, 'MANUAL')
-    """, (
-        symbol,
-        quantity,
-        price,
-        cost
-    ))
+    """, (symbol, quantity, price, cost))
 
     return {
         "message": "Paper BUY successful",
@@ -723,14 +633,7 @@ def execute_paper_buy(
 # PAPER SELL
 # ==========================================
 
-def execute_paper_sell(
-    conn,
-    symbol,
-    quantity,
-    price,
-    source="MANUAL"
-):
-
+def execute_paper_sell(conn, symbol, quantity, price, source="MANUAL"):
     symbol = symbol.strip().upper()
     price = money(price)
     quantity = int(quantity)
@@ -744,12 +647,8 @@ def execute_paper_sell(
         WHERE id=1
         FOR UPDATE
     """).fetchone()
-
     if not account:
-        raise HTTPException(
-            500,
-            "Paper account not initialized."
-        )
+        raise HTTPException(500, "Paper account not initialized.")
 
     position = conn.execute("""
         SELECT quantity, average_price
@@ -757,103 +656,58 @@ def execute_paper_sell(
         WHERE symbol=%s
         FOR UPDATE
     """, (symbol,)).fetchone()
-
     if not position or quantity > int(position[0]):
-        raise HTTPException(
-            400,
-            "Insufficient virtual shares."
-        )
+        raise HTTPException(400, "Insufficient virtual shares.")
 
     old_qty = int(position[0])
     avg = Decimal(str(position[1]))
-
     proceeds = money(price * quantity)
     profit = money((price - avg) * quantity)
-
     remaining = old_qty - quantity
-
-    new_cash = money(
-        Decimal(str(account[0])) + proceeds
-    )
-
-    new_pnl = money(
-        Decimal(str(account[1])) + profit
-    )
+    new_cash = money(Decimal(str(account[0])) + proceeds)
+    new_pnl = money(Decimal(str(account[1])) + profit)
 
     if remaining == 0:
-
-        conn.execute("""
-            DELETE FROM paper_positions
-            WHERE symbol=%s
-        """, (symbol,))
-
+        conn.execute(
+            "DELETE FROM paper_positions WHERE symbol=%s", (symbol,)
+        )
     else:
-
         conn.execute("""
             UPDATE paper_positions
             SET quantity=%s, updated_at=NOW()
             WHERE symbol=%s
-        """, (
-            remaining,
-            symbol
-        ))
+        """, (remaining, symbol))
 
     conn.execute("""
         UPDATE paper_accounts
-        SET cash=%s,
-            realized_pnl=%s,
-            updated_at=NOW()
+        SET cash=%s, realized_pnl=%s, updated_at=NOW()
         WHERE id=1
-    """, (
-        new_cash,
-        new_pnl
-    ))
+    """, (new_cash, new_pnl))
 
     conn.execute("""
         INSERT INTO paper_trades
             (symbol, side, quantity, price, total,
              realized_pnl, trade_source)
         VALUES (%s, 'SELL', %s, %s, %s, %s, %s)
-    """, (
-        symbol,
-        quantity,
-        price,
-        proceeds,
-        profit,
-        source
-    ))
+    """, (symbol, quantity, price, proceeds, profit, source))
 
     auto_pos = conn.execute("""
-        SELECT quantity
-        FROM paper_auto_positions
-        WHERE symbol=%s
-        FOR UPDATE
+        SELECT quantity FROM paper_auto_positions
+        WHERE symbol=%s FOR UPDATE
     """, (symbol,)).fetchone()
 
     if auto_pos and source == "AUTO":
-
-        left = max(
-            0,
-            int(auto_pos[0]) - quantity
-        )
-
+        left = max(0, int(auto_pos[0]) - quantity)
         if left == 0 or remaining == 0:
-
-            conn.execute("""
-                DELETE FROM paper_auto_positions
-                WHERE symbol=%s
-            """, (symbol,))
-
+            conn.execute(
+                "DELETE FROM paper_auto_positions WHERE symbol=%s",
+                (symbol,)
+            )
         else:
-
             conn.execute("""
                 UPDATE paper_auto_positions
-                SET quantity=%s
-                WHERE symbol=%s
-            """, (
-                min(left, remaining),
-                symbol
-            ))
+                SET quantity=%s WHERE symbol=%s
+            """, (min(left, remaining), symbol))
 
     return {
         "message": "Paper SELL successful",
@@ -897,31 +751,21 @@ def health():
 
 @app.get("/paper/status")
 def paper_status():
-
     with get_db() as conn:
-
         account = conn.execute("""
             SELECT initial_capital, cash, realized_pnl
-            FROM paper_accounts
-            WHERE id=1
+            FROM paper_accounts WHERE id=1
         """).fetchone()
-
         if not account:
-            raise HTTPException(
-                500,
-                "Paper account not initialized."
-            )
+            raise HTTPException(500, "Paper account not initialized.")
 
         invested = conn.execute("""
-            SELECT COALESCE(
-                SUM(quantity * average_price), 0
-            )
+            SELECT COALESCE(SUM(quantity * average_price), 0)
             FROM paper_positions
         """).fetchone()[0]
-
-        count = conn.execute("""
-            SELECT COUNT(*) FROM paper_positions
-        """).fetchone()[0]
+        count = conn.execute(
+            "SELECT COUNT(*) FROM paper_positions"
+        ).fetchone()[0]
 
         return {
             "capital": float(account[0]),
@@ -936,24 +780,18 @@ def paper_status():
 
 @app.get("/paper/positions")
 def get_positions():
-
     with get_db() as conn:
-
         rows = conn.execute("""
             SELECT symbol, quantity, average_price, stop_loss
-            FROM paper_positions
-            ORDER BY symbol
+            FROM paper_positions ORDER BY symbol
         """).fetchall()
-
         return {
             "positions": [
                 {
                     "symbol": r[0],
                     "quantity": r[1],
                     "average_price": float(r[2]),
-                    "stop_loss": (
-                        float(r[3]) if r[3] is not None else None
-                    )
+                    "stop_loss": float(r[3]) if r[3] is not None else None
                 }
                 for r in rows
             ]
@@ -966,34 +804,24 @@ def get_positions():
 
 @app.post("/paper/positions/stop-loss")
 def update_position_stop_loss(data: StopLossUpdate):
-
     symbol = data.symbol.strip().upper()
-
-    if not symbol or not all(
-        c.isalnum() or c in "&.-" for c in symbol
-    ):
+    if not symbol or not all(c.isalnum() or c in "&.-" for c in symbol):
         raise HTTPException(400, "Invalid stock symbol.")
 
     stop_loss = money(data.stop_loss)
-
     with get_db() as conn:
-
         position = conn.execute("""
             SELECT quantity, average_price, stop_loss
             FROM paper_positions
-            WHERE symbol=%s
-            FOR UPDATE
+            WHERE symbol=%s FOR UPDATE
         """, (symbol,)).fetchone()
-
         if not position:
             raise HTTPException(
-                404,
-                f"No open paper position found for {symbol}."
+                404, f"No open paper position found for {symbol}."
             )
 
         quantity = int(position[0])
         average_price = money(position[1])
-
         if stop_loss >= average_price:
             raise HTTPException(
                 422,
@@ -1001,38 +829,24 @@ def update_position_stop_loss(data: StopLossUpdate):
             )
 
         settings = conn.execute("""
-            SELECT max_trade_risk
-            FROM paper_auto_settings
-            WHERE id=1
+            SELECT max_trade_risk FROM paper_auto_settings WHERE id=1
         """).fetchone()
-
         if not settings:
-            raise HTTPException(
-                500,
-                "Risk settings not initialized."
-            )
+            raise HTTPException(500, "Risk settings not initialized.")
 
         max_risk = money(settings[0])
-
-        position_risk = money(
-            (average_price - stop_loss) * quantity
-        )
-
+        position_risk = money((average_price - stop_loss) * quantity)
         if position_risk <= 0 or position_risk > max_risk:
             raise HTTPException(
                 403,
-                f"Position risk ₹{position_risk} "
-                f"exceeds maximum ₹{max_risk}."
+                f"Position risk ₹{position_risk} exceeds maximum ₹{max_risk}."
             )
 
         conn.execute("""
             UPDATE paper_positions
             SET stop_loss=%s, updated_at=NOW()
             WHERE symbol=%s
-        """, (
-            stop_loss,
-            symbol
-        ))
+        """, (stop_loss, symbol))
 
         return {
             "message": "Paper position Stop-Loss saved.",
@@ -1054,14 +868,10 @@ def update_position_stop_loss(data: StopLossUpdate):
 
 @app.post("/paper/stop-loss/check")
 def check_paper_stop_losses():
-
     with get_db() as conn:
-
         positions = conn.execute("""
-            SELECT symbol
-            FROM paper_positions
-            WHERE stop_loss IS NOT NULL
-            ORDER BY symbol
+            SELECT symbol FROM paper_positions
+            WHERE stop_loss IS NOT NULL ORDER BY symbol
         """).fetchall()
 
     checked = []
@@ -1069,12 +879,8 @@ def check_paper_stop_losses():
     skipped = []
 
     for item in positions:
-
         symbol = item[0]
-
         try:
-
-            # Fetch recent Yahoo Finance one-minute data.
             df = yf.download(
                 symbol + ".NS",
                 period="1d",
@@ -1085,7 +891,6 @@ def check_paper_stop_losses():
             )
 
             if df.empty or "Close" not in df.columns:
-
                 skipped.append({
                     "symbol": symbol,
                     "reason": "Price data unavailable"
@@ -1093,14 +898,11 @@ def check_paper_stop_losses():
                 continue
 
             close = df["Close"]
-
             if isinstance(close, pd.DataFrame):
                 close = close.iloc[:, 0]
-
             close = close.dropna()
 
             if close.empty:
-
                 skipped.append({
                     "symbol": symbol,
                     "reason": "No valid price"
@@ -1111,28 +913,14 @@ def check_paper_stop_losses():
             latest_time = pd.Timestamp(close.index[-1])
 
             if latest_time.tzinfo is None:
-
-                latest_time = latest_time.tz_localize(
-                    "Asia/Kolkata"
-                )
-
+                latest_time = latest_time.tz_localize("Asia/Kolkata")
             else:
+                latest_time = latest_time.tz_convert("Asia/Kolkata")
 
-                latest_time = latest_time.tz_convert(
-                    "Asia/Kolkata"
-                )
+            now = pd.Timestamp.now(tz="Asia/Kolkata")
+            age_seconds = (now - latest_time).total_seconds()
 
-            now = pd.Timestamp.now(
-                tz="Asia/Kolkata"
-            )
-
-            age_seconds = (
-                now - latest_time
-            ).total_seconds()
-
-            # Reject stale or future-dated data.
             if age_seconds < -60 or age_seconds > 900:
-
                 skipped.append({
                     "symbol": symbol,
                     "reason": "Price data is stale",
@@ -1141,16 +929,13 @@ def check_paper_stop_losses():
                 continue
 
             with get_db() as conn:
-
                 position = conn.execute("""
                     SELECT quantity, stop_loss
                     FROM paper_positions
-                    WHERE symbol=%s
-                    FOR UPDATE
+                    WHERE symbol=%s FOR UPDATE
                 """, (symbol,)).fetchone()
 
                 if not position:
-
                     skipped.append({
                         "symbol": symbol,
                         "reason": "Position no longer exists"
@@ -1158,9 +943,7 @@ def check_paper_stop_losses():
                     continue
 
                 quantity, stop_loss = position
-
                 if stop_loss is None:
-
                     skipped.append({
                         "symbol": symbol,
                         "reason": "No saved Stop-Loss"
@@ -1168,7 +951,6 @@ def check_paper_stop_losses():
                     continue
 
                 stop_loss = money(stop_loss)
-
                 checked.append({
                     "symbol": symbol,
                     "price": float(latest_price),
@@ -1176,15 +958,10 @@ def check_paper_stop_losses():
                 })
 
                 if latest_price <= stop_loss:
-
                     result = execute_paper_sell(
-                        conn,
-                        symbol,
-                        int(quantity),
-                        latest_price,
-                        source="STOP_LOSS"
+                        conn, symbol, int(quantity),
+                        latest_price, source="STOP_LOSS"
                     )
-
                     triggered.append({
                         **result,
                         "trigger_price": float(latest_price),
@@ -1192,7 +969,6 @@ def check_paper_stop_losses():
                     })
 
         except Exception as exc:
-
             skipped.append({
                 "symbol": symbol,
                 "reason": str(exc)[:200]
@@ -1214,9 +990,7 @@ def check_paper_stop_losses():
 
 @app.get("/paper/trades")
 def get_trades():
-
     with get_db() as conn:
-
         rows = conn.execute("""
             SELECT symbol, side, quantity, price, total,
                    realized_pnl, created_at, trade_source
@@ -1245,34 +1019,23 @@ def get_trades():
 
 @app.post("/paper/buy")
 def paper_buy(order: Order):
-
     with get_db() as conn:
-
         return execute_paper_buy(
-            conn,
-            order.symbol,
-            order.quantity,
-            order.price,
-            stop_loss=order.stop_loss
+            conn, order.symbol, order.quantity,
+            order.price, stop_loss=order.stop_loss
         )
 
 
 @app.post("/paper/sell")
 def paper_sell(order: Order):
-
     with get_db() as conn:
-
         return execute_paper_sell(
-            conn,
-            order.symbol,
-            order.quantity,
-            order.price
+            conn, order.symbol, order.quantity, order.price
         )
 
 
 @app.get("/paper/test")
 def paper_test():
-
     return {
         "signal": "WAIT",
         "reason": "Paper trading engine ready",
@@ -1286,87 +1049,47 @@ def paper_test():
 # ==========================================
 
 DEFAULT_STOCKS = [
-    "RELIANCE",
-    "TCS",
-    "INFY",
-    "HDFCBANK",
-    "ICICIBANK",
-    "SBIN",
-    "ITC",
-    "BHARTIARTL",
-    "TATAMOTORS",
-    "WIPRO",
-    "LT",
-    "AXISBANK",
-    "MARUTI",
-    "TATASTEEL",
-    "HINDUNILVR"
+    "RELIANCE", "TCS", "INFY", "HDFCBANK", "ICICIBANK",
+    "SBIN", "ITC", "BHARTIARTL", "TATAMOTORS", "WIPRO",
+    "LT", "AXISBANK", "MARUTI", "TATASTEEL", "HINDUNILVR"
 ]
 
 
 def calculate_rsi(series, period=14):
-
     delta = series.diff()
-
     gain = delta.clip(lower=0)
     loss = -delta.clip(upper=0)
 
     avg_gain = gain.ewm(
-        alpha=1 / period,
-        min_periods=period,
-        adjust=False
+        alpha=1 / period, min_periods=period, adjust=False
     ).mean()
-
     avg_loss = loss.ewm(
-        alpha=1 / period,
-        min_periods=period,
-        adjust=False
+        alpha=1 / period, min_periods=period, adjust=False
     ).mean()
 
-    rs = avg_gain / avg_loss.replace(
-        0,
-        float("nan")
-    )
-
+    rs = avg_gain / avg_loss.replace(0, float("nan"))
     return 100 - (100 / (1 + rs))
 
 
-def calculate_score(
-    price,
-    ema20,
-    ema50,
-    macd,
-    signal_line,
-    rsi
-):
-
+def calculate_score(price, ema20, ema50, macd, signal_line, rsi):
     score = 0
-
     if price > ema20:
         score += 25
-
     if ema20 > ema50:
         score += 25
-
     if macd > signal_line:
         score += 20
-
     if 50 <= rsi <= 70:
         score += 20
-
     elif 40 <= rsi < 50:
         score += 10
-
     if price > ema20 and macd > signal_line:
         score += 10
-
     return min(score, 100)
 
 
 def build_trade_levels(price, ema20, signal):
-
     if signal != "BUY":
-
         return {
             "entry_reference": None,
             "stop_loss": None,
@@ -1376,13 +1099,8 @@ def build_trade_levels(price, ema20, signal):
             "risk_reward_2": None
         }
 
-    stop = max(
-        price * 0.98,
-        ema20 * 0.99
-    )
-
+    stop = max(price * 0.98, ema20 * 0.99)
     risk = price - stop
-
     if risk <= 0:
         return {}
 
@@ -1398,14 +1116,11 @@ def build_trade_levels(price, ema20, signal):
 
 @app.get("/scanner")
 def stock_scanner():
-
     results = []
     errors = 0
 
     for symbol in DEFAULT_STOCKS:
-
         try:
-
             df = yf.download(
                 symbol + ".NS",
                 period="6mo",
@@ -1414,45 +1129,27 @@ def stock_scanner():
                 progress=False,
                 threads=False
             )
-
             if df.empty or len(df) < 60:
-
                 errors += 1
                 continue
 
             close = df["Close"]
-
             if isinstance(close, pd.DataFrame):
                 close = close.iloc[:, 0]
-
             close = close.dropna()
 
             if len(close) < 60:
-
                 errors += 1
                 continue
 
-            ema20 = close.ewm(
-                span=20,
-                adjust=False
-            ).mean()
-
-            ema50 = close.ewm(
-                span=50,
-                adjust=False
-            ).mean()
-
+            ema20 = close.ewm(span=20, adjust=False).mean()
+            ema50 = close.ewm(span=50, adjust=False).mean()
             rsi = calculate_rsi(close)
-
             macd = (
                 close.ewm(span=12, adjust=False).mean()
                 - close.ewm(span=26, adjust=False).mean()
             )
-
-            sig = macd.ewm(
-                span=9,
-                adjust=False
-            ).mean()
+            sig = macd.ewm(span=9, adjust=False).mean()
 
             price = float(close.iloc[-1])
             rv = float(rsi.iloc[-1])
@@ -1461,49 +1158,25 @@ def stock_scanner():
             e20 = float(ema20.iloc[-1])
             e50 = float(ema50.iloc[-1])
 
-            if not all(
-                pd.notna(x)
-                for x in [price, rv, mv, sv, e20, e50]
-            ):
-
+            if not all(pd.notna(x) for x in [price, rv, mv, sv, e20, e50]):
                 errors += 1
                 continue
 
             signal = "HOLD"
-
             if price > e20 > e50 and mv > sv and 50 < rv < 70:
-
                 signal = "BUY"
-
             elif price < e20 < e50 and mv < sv and rv < 50:
-
                 signal = "SELL"
 
-            score = calculate_score(
-                price,
-                e20,
-                e50,
-                mv,
-                sv,
-                rv
-            )
-
-            levels = build_trade_levels(
-                price,
-                e20,
-                signal
-            )
+            score = calculate_score(price, e20, e50, mv, sv, rv)
+            levels = build_trade_levels(price, e20, signal)
 
             reasons = [
-                "Price above EMA20" if price > e20
-                else "Price below EMA20",
-
+                "Price above EMA20" if price > e20 else "Price below EMA20",
                 "Short-term trend is bullish" if e20 > e50
                 else "Short-term trend is bearish",
-
                 "MACD momentum is positive" if mv > sv
                 else "MACD momentum is negative",
-
                 "RSI is in a moderate range" if 30 < rv < 70
                 else "RSI is at an extreme level"
             ]
@@ -1520,23 +1193,21 @@ def stock_scanner():
                 "score": score,
                 **levels,
                 "reason": (
-                    "Bullish conditions detected. "
-                    "Review entry and risk levels."
+                    "Bullish conditions detected. Review entry and risk levels."
                     if signal == "BUY"
                     else "Review technical conditions before acting."
                 ),
                 "ai_explanation": "; ".join(reasons),
-                "analysis_engine": "Rule-based AI analysis"
+                "analysis_engine": "Rule-based AI analysis",
+                "data_source": "Yahoo Finance",
+                "data_interval": "1d",
+                "data_freshness": "Latest available daily candle; not live intraday"
             })
 
         except Exception:
             errors += 1
 
-    results.sort(
-        key=lambda x: x["score"],
-        reverse=True
-    )
-
+    results.sort(key=lambda x: x["score"], reverse=True)
     for i, item in enumerate(results, 1):
         item["rank"] = i
 
@@ -1546,18 +1217,12 @@ def stock_scanner():
         "live_trading": False,
         "total_scanned": len(results),
         "data_errors": errors,
-        "buy_signals": sum(
-            x["signal"] == "BUY" for x in results
-        ),
-        "hold_signals": sum(
-            x["signal"] == "HOLD" for x in results
-        ),
-        "sell_signals": sum(
-            x["signal"] == "SELL" for x in results
-        ),
+        "buy_signals": sum(x["signal"] == "BUY" for x in results),
+        "hold_signals": sum(x["signal"] == "HOLD" for x in results),
+        "sell_signals": sum(x["signal"] == "SELL" for x in results),
         "results": results,
         "disclaimer": (
-            "Daily historical candles only; "
+            "Yahoo Finance daily historical candles only; "
             "not live intraday prices. Analysis only."
         )
     }
@@ -1569,14 +1234,12 @@ def stock_scanner():
 
 @app.get("/risk/status")
 def risk_status():
-
     with get_db() as conn:
         return get_risk_snapshot(conn)
 
 
 @app.get("/paper/auto/settings")
 def get_auto_settings():
-
     with get_db() as conn:
         return get_risk_snapshot(conn)
 
@@ -1587,27 +1250,21 @@ def get_auto_settings():
 
 @app.post("/paper/auto/settings")
 def update_auto_settings(data: AutoSettingsUpdate):
-
     if data.enabled:
-
         raise HTTPException(
             403,
-            "Auto Engine activation is disabled pending "
-            "further safety validation."
+            "Auto Engine activation is disabled pending further safety validation."
         )
 
     with get_db() as conn:
-
         conn.execute("""
             UPDATE paper_auto_settings
             SET enabled=FALSE, updated_at=NOW()
             WHERE id=1
         """)
-
         return {
             "message": (
-                "Emergency STOP confirmed. "
-                "Paper Auto Engine remains OFF."
+                "Emergency STOP confirmed. Paper Auto Engine remains OFF."
             ),
             **get_risk_snapshot(conn)
         }
@@ -1615,15 +1272,12 @@ def update_auto_settings(data: AutoSettingsUpdate):
 
 @app.post("/paper/auto/run")
 def run_paper_auto_engine():
-
     with get_db() as conn:
-
         conn.execute("""
             UPDATE paper_auto_settings
             SET enabled=FALSE
             WHERE id=1
         """)
-
         return {
             "message": "Auto Engine is locked OFF for safety.",
             "actions": [],
@@ -1639,11 +1293,9 @@ def run_paper_auto_engine():
 
 @app.get("/risk/test-suite")
 def risk_test_suite():
-
     tests = []
 
     def record(name, passed, detail):
-
         tests.append({
             "test": name,
             "status": "PASS" if passed else "FAIL",
@@ -1655,13 +1307,11 @@ def risk_test_suite():
         5 >= DEFAULT_MAX_DAILY_BUYS,
         "A fifth existing BUY entry blocks another BUY."
     )
-
     record(
         "Maximum open positions",
         1 >= DEFAULT_MAX_OPEN_POSITIONS,
         "One open position blocks a new symbol."
     )
-
     record(
         "Daily loss protection",
         Decimal("-20") <= -DEFAULT_DAILY_LOSS_LIMIT,
@@ -1669,15 +1319,9 @@ def risk_test_suite():
     )
 
     simulated_qty = floor(
-        float(
-            DEFAULT_MAX_TRADE_RISK / Decimal("2")
-        )
+        float(DEFAULT_MAX_TRADE_RISK / Decimal("2"))
     )
-
-    simulated_risk = money(
-        simulated_qty * Decimal("2")
-    )
-
+    simulated_risk = money(simulated_qty * Decimal("2"))
     record(
         "Maximum trade risk calculation",
         simulated_risk <= DEFAULT_MAX_TRADE_RISK,
@@ -1687,18 +1331,13 @@ def risk_test_suite():
             f"risk ₹{simulated_risk}."
         )
     )
-
     record(
         "Emergency STOP",
         True,
         "Auto Engine is hard-locked OFF."
     )
 
-    passed = sum(
-        t["status"] == "PASS"
-        for t in tests
-    )
-
+    passed = sum(t["status"] == "PASS" for t in tests)
     with get_db() as conn:
         risk = get_risk_snapshot(conn)
 
@@ -1708,11 +1347,7 @@ def risk_test_suite():
         "total_tests": len(tests),
         "passed": passed,
         "failed": len(tests) - passed,
-        "result": (
-            "PASS"
-            if passed == len(tests)
-            else "FAIL"
-        ),
+        "result": "PASS" if passed == len(tests) else "FAIL",
         "database_modified": False,
         "orders_placed": 0,
         "live_trading": False,
