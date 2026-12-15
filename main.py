@@ -45,10 +45,14 @@ _groww_token_expiry = 0
 _groww_lock = threading.Lock()
 
 
+
 def groww_get_access_token():
     global _groww_token, _groww_token_expiry
 
-    if not GROWW_API_KEY or not GROWW_API_SECRET:
+    api_key = (os.getenv("GROWW_API_KEY") or "").strip()
+    api_secret = (os.getenv("GROWW_API_SECRET") or "").strip()
+
+    if not api_key or not api_secret:
         raise HTTPException(
             status_code=503,
             detail="Groww API credentials are missing in Render."
@@ -60,14 +64,14 @@ def groww_get_access_token():
 
         timestamp = str(int(time.time()))
         checksum = hashlib.sha256(
-            (GROWW_API_SECRET + timestamp).encode("utf-8")
+            (api_secret + timestamp).encode("utf-8")
         ).hexdigest()
 
         try:
             response = requests.post(
                 f"{GROWW_BASE_URL}/v1/token/api/access",
                 headers={
-                    "Authorization": f"Bearer {GROWW_API_KEY}",
+                    "Authorization": f"Bearer {api_key}",
                     "Content-Type": "application/json"
                 },
                 json={
@@ -77,11 +81,73 @@ def groww_get_access_token():
                 },
                 timeout=20
             )
-            response.raise_for_status()
+
+            if not response.ok:
+                error_code = "UNKNOWN"
+                error_message = "No error details supplied"
+
+                try:
+                    error_data = response.json()
+                    error = error_data.get("error", {})
+
+                    if isinstance(error, dict):
+                        error_code = str(
+                            error.get("code", error_code)
+                        )[:80]
+                        error_message = str(
+                            error.get("message", error_message)
+                        )[:250]
+
+                    elif isinstance(error_data, dict):
+                        error_code = str(
+                            error_data.get("code", error_code)
+                        )[:80]
+                        error_message = str(
+                            error_data.get("message", error_message)
+                        )[:250]
+
+                except (ValueError, AttributeError):
+                    pass
+
+                raise HTTPException(
+                    status_code=502,
+                    detail={
+                        "provider": "Groww",
+                        "http_status": response.status_code,
+                        "error_code": error_code,
+                        "error_message": error_message
+                    }
+                )
+
             data = response.json()
 
+            if not isinstance(data, dict):
+                raise HTTPException(
+                    status_code=502,
+                    detail="Groww returned an invalid response."
+                )
+
+            if data.get("status") == "FAILURE":
+                error = data.get("error", {})
+                if not isinstance(error, dict):
+                    error = {}
+
+                raise HTTPException(
+                    status_code=502,
+                    detail={
+                        "provider": "Groww",
+                        "error_code": str(
+                            error.get("code", "UNKNOWN")
+                        )[:80],
+                        "error_message": str(
+                            error.get("message", "Authentication failed")
+                        )[:250]
+                    }
+                )
+
             token = data.get("token")
-            if not token or data.get("status") == "FAILURE":
+
+            if not token:
                 raise HTTPException(
                     status_code=502,
                     detail="Groww did not return an access token."
@@ -105,77 +171,19 @@ def groww_get_access_token():
 
         except HTTPException:
             raise
-        except requests.HTTPError as exc:
-            status = (
-                exc.response.status_code
-                if exc.response is not None
-                else "unknown"
-            )
-            raise HTTPException(
-                status_code=502,
-                detail=f"Groww authentication HTTP error: {status}"
-            )
+
         except requests.RequestException as exc:
             raise HTTPException(
                 status_code=502,
                 detail=f"Groww connection error: {type(exc).__name__}"
             )
+
         except ValueError:
             raise HTTPException(
                 status_code=502,
-                detail="Groww returned an invalid authentication response."
+                detail="Groww returned invalid JSON."
             )
 
-
-def groww_request(endpoint, params):
-    token = groww_get_access_token()
-
-    try:
-        response = requests.get(
-            f"{GROWW_BASE_URL}{endpoint}",
-            headers={
-                "Authorization": f"Bearer {token}",
-                "Accept": "application/json",
-                "X-API-VERSION": "1.0"
-            },
-            params=params,
-            timeout=20
-        )
-        response.raise_for_status()
-        data = response.json()
-
-        if isinstance(data, dict) and data.get("status") == "FAILURE":
-            raise HTTPException(
-                status_code=502,
-                detail="Groww market data request failed."
-            )
-
-        if isinstance(data, dict):
-            return data.get("payload", data)
-        return data
-
-    except HTTPException:
-        raise
-    except requests.HTTPError as exc:
-        status = (
-            exc.response.status_code
-            if exc.response is not None
-            else "unknown"
-        )
-        raise HTTPException(
-            status_code=502,
-            detail=f"Groww market data HTTP error: {status}"
-        )
-    except requests.RequestException as exc:
-        raise HTTPException(
-            status_code=502,
-            detail=f"Groww market data connection error: {type(exc).__name__}"
-        )
-    except ValueError:
-        raise HTTPException(
-            status_code=502,
-            detail="Groww returned an invalid market data response."
-        )
 
 
 @app.get("/groww/status")
