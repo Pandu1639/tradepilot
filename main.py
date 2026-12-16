@@ -186,6 +186,57 @@ def groww_get_access_token():
 
 
 
+def groww_request(endpoint, params):
+    token = groww_get_access_token()
+
+    try:
+        response = requests.get(
+            f"{GROWW_BASE_URL}{endpoint}",
+            headers={
+                "Authorization": f"Bearer {token}",
+                "Accept": "application/json",
+                "X-API-VERSION": "1.0"
+            },
+            params=params,
+            timeout=20
+        )
+        response.raise_for_status()
+        data = response.json()
+
+        if isinstance(data, dict) and data.get("status") == "FAILURE":
+            raise HTTPException(
+                status_code=502,
+                detail="Groww market data request failed."
+            )
+
+        if isinstance(data, dict):
+            return data.get("payload", data)
+        return data
+
+    except HTTPException:
+        raise
+    except requests.HTTPError as exc:
+        status = (
+            exc.response.status_code
+            if exc.response is not None
+            else "unknown"
+        )
+        raise HTTPException(
+            status_code=502,
+            detail=f"Groww market data HTTP error: {status}"
+        )
+    except requests.RequestException as exc:
+        raise HTTPException(
+            status_code=502,
+            detail=f"Groww market data connection error: {type(exc).__name__}"
+        )
+    except ValueError:
+        raise HTTPException(
+            status_code=502,
+            detail="Groww returned an invalid market data response."
+        )
+
+
 @app.get("/groww/status")
 def groww_status():
     try:
