@@ -1,7 +1,9 @@
 import os
 import time
 import hashlib
+import hmac
 import threading
+from typing import Optional
 from datetime import datetime, timedelta
 from decimal import Decimal, ROUND_HALF_UP
 from math import floor
@@ -11,7 +13,7 @@ import pandas as pd
 import yfinance as yf
 import requests
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, Header, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field, ConfigDict
 
@@ -235,6 +237,180 @@ def groww_request(endpoint, params):
             status_code=502,
             detail="Groww returned an invalid market data response."
         )
+
+
+# ==============================
+# MUSE BRIDGE (PROTECTED)
+# Groww key/secret stay in Render env vars. Callers authenticate with
+# MUSE_BRIDGE_TOKEN as a Bearer token. Order endpoints additionally
+# require "confirmed": true, set only after the user confirms the
+# exact order details in chat.
+# ==============================
+
+def require_bridge_token(authorization: Optional[str] = Header(default=None)):
+    expected = (os.getenv("MUSE_BRIDGE_TOKEN") or "").strip()
+    if not expected:
+        raise HTTPException(
+            status_code=503,
+            detail="Bridge is not configured. Set MUSE_BRIDGE_TOKEN in Render."
+        )
+    provided = ""
+    if authorization and authorization.startswith("Bearer "):
+        provided = authorization[len("Bearer "):].strip()
+    if not provided or not hmac.compare_digest(provided, expected):
+        raise HTTPException(status_code=401, detail="Invalid bridge token.")
+
+
+def groww_post_request(endpoint, body):
+    token = groww_get_access_token()
+    try:
+        response = requests.post(
+            f"{GROWW_BASE_URL}{endpoint}",
+            headers={
+                "Authorization": f"Bearer {token}",
+                "Accept": "application/json",
+                "Content-Type": "application/json",
+                "X-API-VERSION": "1.0"
+            },
+            json=body,
+            timeout=20
+        )
+        data = response.json()
+    except requests.RequestException as exc:
+        raise HTTPException(
+            status_code=502,
+            detail=f"Groww connection error: {type(exc).__name__}"
+        )
+    except ValueError:
+        raise HTTPException(
+            status_code=502,
+            detail="Groww returned an invalid response."
+        )
+
+    if not response.ok or (isinstance(data, dict) and data.get("status") == "FAILURE"):
+        message = "Groww request failed."
+        if isinstance(data, dict):
+            error = data.get("error")
+            if isinstance(error, dict) and error.get("message"):
+                message = str(error["message"])[:250]
+            elif data.get("errorMessage"):
+                message = str(data["errorMessage"])[:250]
+        raise HTTPException(
+            status_code=502,
+            detail={
+                "provider": "Groww",
+                "http_status": response.status_code,
+                "error_message": message
+            }
+        )
+    if isinstance(data, dict):
+        return data.get("payload", data)
+    return data
+
+
+class BridgeOrderRequest(BaseModel):
+    trading_symbol: str
+    quantity: int
+    transaction_type: str
+    order_type: str
+    price: float = 0
+    trigger_price: float = 0
+    exchange: str = "NSE"
+    segment: str = "CASH"
+    product: str = "CNC"
+    validity: str = "DAY"
+    confirmed: bool = False
+
+
+class BridgeCancelRequest(BaseModel):
+    groww_order_id: str
+    segment: str = "CASH"
+    confirmed: bool = False
+
+
+def _valid_segment(segment):
+    segment = segment.upper()
+    if segment not in ("CASH", "FNO"):
+        raise HTTPException(status_code=400, detail="Segment must be CASH or FNO.")
+    return segment
+
+
+@app.get("/bridge/holdings")
+def bridge_holdings(authorization: Optional[str] = Header(default=None)):
+    require_bridge_token(authorization)
+    return {"provider": "Groww", "data": groww_request("/v1/holdings/user", {})}
+
+
+@app.get("/bridge/positions")
+def bridge_positions(segment: str = "CASH",
+                     authorization: Optional[str] = Header(default=None)):
+    require_bridge_token(authorization)
+    segment = _valid_segment(segment)
+    return {"provider": "Groww",
+            "data": groww_request("/v1/positions/user", {"segment": segment})}
+
+
+@app.get("/bridge/orders")
+def bridge_orders(segment: str = "CASH", page: int = 0, page_size: int = 25,
+                  authorization: Optional[str] = Header(default=None)):
+    require_bridge_token(authorization)
+    segment = _valid_segment(segment)
+    return {"provider": "Groww", "data": groww_request(
+        "/v1/order/list",
+        {"segment": segment, "page": page, "page_size": page_size})}
+
+
+@app.get("/bridge/order-status")
+def bridge_order_status(order_id: str, segment: str = "CASH",
+                        authorization: Optional[str] = Header(default=None)):
+    require_bridge_token(authorization)
+    segment = _valid_segment(segment)
+    return {"provider": "Groww", "data": groww_request(
+        f"/v1/order/status/{order_id}", {"segment": segment})}
+
+
+@app.post("/bridge/orders")
+def bridge_place_order(order: BridgeOrderRequest,
+                       authorization: Optional[str] = Header(default=None)):
+    require_bridge_token(authorization)
+    if not order.confirmed:
+        raise HTTPException(
+            status_code=400,
+            detail="Order not confirmed by the user.")
+    if order.transaction_type.upper() not in ("BUY", "SELL"):
+        raise HTTPException(status_code=400, detail="transaction_type must be BUY or SELL.")
+    if order.order_type.upper() not in ("MARKET", "LIMIT", "SL", "SL-M"):
+        raise HTTPException(status_code=400, detail="Unsupported order_type.")
+    if order.quantity <= 0:
+        raise HTTPException(status_code=400, detail="quantity must be positive.")
+    body = {
+        "trading_symbol": order.trading_symbol.strip().upper(),
+        "quantity": order.quantity,
+        "transaction_type": order.transaction_type.upper(),
+        "order_type": order.order_type.upper(),
+        "price": order.price,
+        "trigger_price": order.trigger_price,
+        "exchange": order.exchange.upper(),
+        "segment": _valid_segment(order.segment),
+        "product": order.product.upper(),
+        "validity": order.validity.upper(),
+    }
+    return {"provider": "Groww", "data": groww_post_request("/v1/order/create", body)}
+
+
+@app.post("/bridge/orders/cancel")
+def bridge_cancel_order(cancel: BridgeCancelRequest,
+                        authorization: Optional[str] = Header(default=None)):
+    require_bridge_token(authorization)
+    if not cancel.confirmed:
+        raise HTTPException(
+            status_code=400,
+            detail="Cancellation not confirmed by the user.")
+    body = {
+        "groww_order_id": cancel.groww_order_id,
+        "segment": _valid_segment(cancel.segment),
+    }
+    return {"provider": "Groww", "data": groww_post_request("/v1/order/cancel", body)}
 
 
 @app.get("/groww/status")
