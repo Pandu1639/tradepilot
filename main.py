@@ -1638,3 +1638,448 @@ def risk_test_suite():
         "auto_enabled": risk["auto_enabled"],
         "tests": tests
     }
+
+
+# ==========================================
+# AUTO MODE — FULLY AUTOMATIC PAPER TRADING
+# PAPER ONLY: this engine never places real Groww orders.
+# It reads market data and simulates fills on the paper account.
+# ==========================================
+
+import auto_engine as ae
+
+AUTO_CFG = ae.AutoConfig.from_env()
+_auto_thread = None
+_auto_thread_lock = threading.Lock()
+_auto_last_scan = {"at": None, "reason": "not started", "source": None}
+
+
+def ensure_auto_engine_tables():
+    with get_db() as conn:
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS auto_state (
+                id INTEGER PRIMARY KEY,
+                enabled BOOLEAN NOT NULL DEFAULT FALSE,
+                updated_at TIMESTAMPTZ DEFAULT NOW()
+            )""")
+        conn.execute("""
+            INSERT INTO auto_state (id, enabled) VALUES (1, FALSE)
+            ON CONFLICT (id) DO NOTHING""")
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS auto_positions (
+                symbol TEXT PRIMARY KEY,
+                strategy TEXT NOT NULL,
+                quantity INTEGER NOT NULL,
+                entry_price NUMERIC NOT NULL,
+                stop_loss NUMERIC NOT NULL,
+                target_price NUMERIC NOT NULL,
+                planned_risk NUMERIC NOT NULL,
+                entry_time TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+                reason TEXT
+            )""")
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS auto_trades (
+                id SERIAL PRIMARY KEY,
+                trade_date DATE NOT NULL,
+                symbol TEXT NOT NULL,
+                strategy TEXT NOT NULL,
+                quantity INTEGER NOT NULL,
+                entry_price NUMERIC NOT NULL,
+                stop_loss NUMERIC NOT NULL,
+                target_price NUMERIC NOT NULL,
+                planned_risk NUMERIC NOT NULL,
+                entry_time TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+                exit_price NUMERIC,
+                exit_time TIMESTAMPTZ,
+                exit_reason TEXT,
+                gross_pnl NUMERIC,
+                charges NUMERIC,
+                net_pnl NUMERIC,
+                r_multiple NUMERIC,
+                status TEXT NOT NULL DEFAULT 'OPEN',
+                reason TEXT
+            )""")
+
+
+def _auto_enabled():
+    try:
+        with get_db() as conn:
+            row = conn.execute(
+                "SELECT enabled FROM auto_state WHERE id=1").fetchone()
+            return bool(row and row[0])
+    except Exception:
+        return False
+
+
+def _fetch_candles(symbol, interval, days):
+    """Groww primary, Yahoo fallback. Returns (candles, source)."""
+    try:
+        end = datetime.now(ae.IST)
+        start = end - timedelta(days=days)
+        payload = groww_request("/v1/historical/candles", {
+            "exchange": "NSE", "segment": "CASH",
+            "groww_symbol": f"NSE-{symbol}",
+            "start_time": start.strftime("%Y-%m-%d %H:%M:%S"),
+            "end_time": end.strftime("%Y-%m-%d %H:%M:%S"),
+            "candle_interval": interval,
+        })
+        candles = ae.parse_candles(payload)
+        if candles:
+            return candles, "groww"
+    except Exception:
+        pass
+    # Yahoo fallback (delayed; staleness checked by caller)
+    yf_interval = {"5minute": "5m", "1day": "1d"}.get(interval, "5m")
+    df = yf.download(symbol + ".NS", period=f"{max(days,2)}d",
+                     interval=yf_interval, auto_adjust=True,
+                     progress=False, threads=False)
+    candles = []
+    if df is not None and not df.empty:
+        for ts, row in df.iterrows():
+            def _v(name):
+                val = row[name]
+                return float(val.iloc[0]) if hasattr(val, "iloc") else float(val)
+            stamp = pd.Timestamp(ts)
+            if stamp.tzinfo is None:
+                stamp = stamp.tz_localize("Asia/Kolkata")
+            candles.append(ae.Candle(
+                stamp.to_pydatetime().astimezone(ae.IST),
+                _v("Open"), _v("High"), _v("Low"), _v("Close"),
+                _v("Volume") if "Volume" in df.columns else 0.0))
+    return candles, "yahoo_fallback"
+
+
+def _prev_day_levels(symbol, now):
+    candles, _src = _fetch_candles(symbol, "1day", 7)
+    prev = [c for c in candles if c.ts.date() < now.date()]
+    if not prev:
+        return None
+    last = prev[-1]
+    return ae.cpr(last.high, last.low, last.close)
+
+
+def _day_state(conn, now):
+    row = conn.execute("""
+        SELECT COUNT(*), COALESCE(SUM(net_pnl),0) FROM auto_trades
+        WHERE trade_date = %s
+    """, (now.date(),)).fetchone()
+    open_count = conn.execute(
+        "SELECT COUNT(*) FROM auto_positions").fetchone()[0]
+    return ae.DayState(trades_taken=int(row[0]),
+                       realized_pnl=float(row[1]),
+                       open_positions=int(open_count))
+
+
+def _auto_enter(conn, signal, now):
+    account = conn.execute(
+        "SELECT cash FROM paper_accounts WHERE id=1 FOR UPDATE").fetchone()
+    if not account:
+        return None
+    cash = float(account[0])
+    fill = ae.simulate_fill(signal.entry, "BUY", AUTO_CFG)
+    qty = ae.position_qty(fill, signal.stop,
+                          AUTO_CFG.max_risk_per_trade, cash)
+    if qty <= 0:
+        return None
+    planned_risk = round(qty * (fill - signal.stop), 2)
+    cost = money(Decimal(str(fill)) * qty)
+    conn.execute("UPDATE paper_accounts SET cash=%s, updated_at=NOW() "
+                 "WHERE id=1", (money(Decimal(str(cash)) - cost),))
+    conn.execute("""
+        INSERT INTO paper_positions (symbol, quantity, average_price, stop_loss)
+        VALUES (%s,%s,%s,%s)
+        ON CONFLICT (symbol) DO UPDATE SET
+            quantity=EXCLUDED.quantity,
+            average_price=EXCLUDED.average_price,
+            stop_loss=EXCLUDED.stop_loss, updated_at=NOW()
+    """, (signal.symbol, qty, fill, signal.stop))
+    conn.execute("""
+        INSERT INTO paper_trades (symbol, side, quantity, price, total, trade_source)
+        VALUES (%s,'BUY',%s,%s,%s,'AUTO_PAPER')
+    """, (signal.symbol, qty, fill, cost))
+    conn.execute("""
+        INSERT INTO auto_positions
+            (symbol, strategy, quantity, entry_price, stop_loss,
+             target_price, planned_risk, entry_time, reason)
+        VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)
+    """, (signal.symbol, signal.strategy, qty, fill, signal.stop,
+          signal.target, planned_risk, now, signal.reason))
+    conn.execute("""
+        INSERT INTO auto_trades
+            (trade_date, symbol, strategy, quantity, entry_price,
+             stop_loss, target_price, planned_risk, entry_time, reason)
+        VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+    """, (now.date(), signal.symbol, signal.strategy, qty, fill,
+          signal.stop, signal.target, planned_risk, now, signal.reason))
+    return {"symbol": signal.symbol, "strategy": signal.strategy,
+            "quantity": qty, "entry": fill, "stop": signal.stop,
+            "target": signal.target, "planned_risk": planned_risk,
+            "reason": signal.reason, "mode": "PAPER"}
+
+
+def _auto_exit(conn, pos, ltp, reason, now):
+    symbol, qty = pos[0], int(pos[1])
+    entry, planned_risk = float(pos[2]), float(pos[5])
+    fill = ae.simulate_fill(ltp, "SELL", AUTO_CFG)
+    gross, charges, net = ae.trade_pnl(entry, fill, qty)
+    r_mult = round(net / planned_risk, 3) if planned_risk else 0.0
+    account = conn.execute(
+        "SELECT cash, realized_pnl FROM paper_accounts WHERE id=1 "
+        "FOR UPDATE").fetchone()
+    new_cash = money(Decimal(str(account[0]))
+                     + Decimal(str(fill)) * qty - Decimal(str(charges)))
+    new_pnl = money(Decimal(str(account[1])) + Decimal(str(net)))
+    conn.execute("UPDATE paper_accounts SET cash=%s, realized_pnl=%s, "
+                 "updated_at=NOW() WHERE id=1", (new_cash, new_pnl))
+    conn.execute("DELETE FROM paper_positions WHERE symbol=%s", (symbol,))
+    conn.execute("DELETE FROM auto_positions WHERE symbol=%s", (symbol,))
+    conn.execute("""
+        INSERT INTO paper_trades
+            (symbol, side, quantity, price, total, realized_pnl, trade_source)
+        VALUES (%s,'SELL',%s,%s,%s,%s,'AUTO_PAPER')
+    """, (symbol, qty, fill, money(Decimal(str(fill)) * qty), net))
+    conn.execute("""
+        UPDATE auto_trades SET exit_price=%s, exit_time=%s,
+            exit_reason=%s, gross_pnl=%s, charges=%s, net_pnl=%s,
+            r_multiple=%s, status='CLOSED'
+        WHERE id = (SELECT MAX(id) FROM auto_trades
+                    WHERE symbol=%s AND status='OPEN')
+    """, (fill, now, reason, gross, charges, net, r_mult, symbol))
+    return {"symbol": symbol, "exit": fill, "reason": reason,
+            "net_pnl": net, "charges": charges, "r_multiple": r_mult,
+            "mode": "PAPER"}
+
+
+def auto_run_cycle(now=None):
+    """One engine cycle. Safe to call anytime; idles outside market."""
+    assert ae.PAPER_ONLY
+    now = now or datetime.now(ae.IST)
+    result = {"at": now.isoformat(), "actions": [], "reason": None,
+              "mode": "PAPER", "live_trading": False}
+    if now.weekday() >= 5:
+        result["reason"] = "weekend - market closed"
+        _auto_last_scan.update(at=result["at"], reason=result["reason"])
+        return result
+    if now.time() < ae.dtime(9, 15) or now.time() > ae.dtime(15, 30):
+        result["reason"] = "outside market hours 09:15-15:30 IST"
+        _auto_last_scan.update(at=result["at"], reason=result["reason"])
+        return result
+
+    ensure_auto_engine_tables()
+    enabled = _auto_enabled()
+
+    # 1) manage exits first (even if entries disabled via kill switch)
+    with get_db() as conn:
+        positions = conn.execute("""
+            SELECT symbol, quantity, entry_price, stop_loss,
+                   target_price, planned_risk, entry_time, strategy
+            FROM auto_positions""").fetchall()
+    for pos in positions:
+        symbol = pos[0]
+        try:
+            candles, source = _fetch_candles(symbol, "5minute", 2)
+            todays = ae.today_candles(candles, now)
+            if not todays:
+                continue
+            ltp = todays[-1].close
+            entry_time = pos[6]
+            if entry_time.tzinfo is None:
+                entry_time = entry_time.replace(tzinfo=ae.IST)
+            reason = ae.exit_reason(
+                {"entry": float(pos[2]), "stop": float(pos[3]),
+                 "target": float(pos[4]),
+                 "entry_time": entry_time.astimezone(ae.IST)},
+                ltp, now, AUTO_CFG)
+            if reason:
+                with get_db() as conn:
+                    result["actions"].append(
+                        {"exit": _auto_exit(conn, pos, ltp, reason, now)})
+        except Exception as exc:
+            result["actions"].append(
+                {"symbol": symbol, "error": str(exc)[:160]})
+
+    # 2) entries
+    if not enabled:
+        result["reason"] = "auto mode OFF (kill switch) - exits still managed"
+        _auto_last_scan.update(at=result["at"], reason=result["reason"])
+        return result
+    with get_db() as conn:
+        state = _day_state(conn, now)
+    ok, why = state.can_enter(AUTO_CFG, now)
+    if not ok:
+        result["reason"] = why
+        _auto_last_scan.update(at=result["at"], reason=why)
+        return result
+
+    scanned = 0
+    for symbol in AUTO_CFG.universe:
+        try:
+            candles, source = _fetch_candles(symbol, "5minute", 2)
+            todays = ae.completed_candles(
+                ae.today_candles(candles, now), now)
+            if len(todays) < 4:
+                continue
+            age_min = (now - todays[-1].ts).total_seconds() / 60.0
+            if age_min > 25:
+                continue  # stale data - do not trade on it
+            scanned += 1
+            levels = _prev_day_levels(symbol, now)
+            signal = ae.scan_symbol(symbol, todays, levels, AUTO_CFG)
+            if signal:
+                with get_db() as conn:
+                    entered = _auto_enter(conn, signal, now)
+                if entered:
+                    entered["data_source"] = source
+                    result["actions"].append({"entry": entered})
+                    result["reason"] = f"entered {symbol} via {signal.strategy}"
+                    break
+        except Exception as exc:
+            result["actions"].append(
+                {"symbol": symbol, "error": str(exc)[:160]})
+    if not result["reason"]:
+        result["reason"] = f"scanned {scanned} symbols, no valid setup"
+    _auto_last_scan.update(at=result["at"], reason=result["reason"])
+    return result
+
+
+def _auto_loop():
+    while True:
+        try:
+            auto_run_cycle()
+        except Exception as exc:  # never let the loop die
+            _auto_last_scan.update(
+                at=datetime.now(ae.IST).isoformat(),
+                reason=f"cycle error: {str(exc)[:200]}")
+        time.sleep(60)
+
+
+def _ensure_auto_thread():
+    global _auto_thread
+    with _auto_thread_lock:
+        if _auto_thread is None or not _auto_thread.is_alive():
+            _auto_thread = threading.Thread(
+                target=_auto_loop, daemon=True, name="auto-paper-engine")
+            _auto_thread.start()
+    return True
+
+
+@app.on_event("startup")
+def auto_startup():
+    # Default OFF on deploy. Thread starts only if AUTO_MODE env is on
+    # or auto mode was previously switched on (survives restarts).
+    try:
+        ensure_auto_engine_tables()
+        env_on = (os.getenv("AUTO_MODE") or "").strip().lower() in (
+            "1", "true", "yes", "on")
+        if env_on:
+            with get_db() as conn:
+                conn.execute("UPDATE auto_state SET enabled=TRUE, "
+                             "updated_at=NOW() WHERE id=1")
+        if env_on or _auto_enabled():
+            _ensure_auto_thread()
+    except Exception:
+        pass  # never block app startup for the paper engine
+
+
+@app.post("/auto/start")
+def auto_start(authorization: Optional[str] = Header(default=None)):
+    require_bridge_token(authorization)
+    ensure_auto_engine_tables()
+    with get_db() as conn:
+        conn.execute("UPDATE auto_state SET enabled=TRUE, "
+                     "updated_at=NOW() WHERE id=1")
+    _ensure_auto_thread()
+    return {"message": "Auto PAPER mode ON. Engine scans every 60s in "
+                       "market hours. No real orders will be placed.",
+            "mode": "PAPER", "live_trading": False, "enabled": True}
+
+
+@app.post("/auto/stop")
+def auto_stop(authorization: Optional[str] = Header(default=None)):
+    require_bridge_token(authorization)
+    ensure_auto_engine_tables()
+    with get_db() as conn:
+        conn.execute("UPDATE auto_state SET enabled=FALSE, "
+                     "updated_at=NOW() WHERE id=1")
+    return {"message": "Kill switch: auto entries OFF. Open paper "
+                       "positions still get stop/target/square-off exits.",
+            "mode": "PAPER", "live_trading": False, "enabled": False}
+
+
+@app.get("/auto/status")
+def auto_status(authorization: Optional[str] = Header(default=None)):
+    require_bridge_token(authorization)
+    now = datetime.now(ae.IST)
+    ensure_auto_engine_tables()
+    with get_db() as conn:
+        state = _day_state(conn, now)
+        positions = conn.execute("""
+            SELECT symbol, strategy, quantity, entry_price, stop_loss,
+                   target_price, planned_risk, entry_time
+            FROM auto_positions""").fetchall()
+        account = conn.execute(
+            "SELECT initial_capital, cash, realized_pnl "
+            "FROM paper_accounts WHERE id=1").fetchone()
+    return {
+        "mode": "PAPER_ONLY",
+        "live_trading": False,
+        "enabled": _auto_enabled(),
+        "thread_running": bool(_auto_thread and _auto_thread.is_alive()),
+        "now_ist": now.isoformat(),
+        "config": {
+            "capital": AUTO_CFG.capital,
+            "max_risk_per_trade": AUTO_CFG.max_risk_per_trade,
+            "max_trades_per_day": AUTO_CFG.max_trades_per_day,
+            "daily_loss_limit": AUTO_CFG.daily_loss_limit,
+            "target_r": AUTO_CFG.target_r,
+            "universe": list(AUTO_CFG.universe),
+            "entry_window_ist": "09:30-14:30",
+            "square_off_ist": "15:15",
+        },
+        "today": {
+            "trades_taken": state.trades_taken,
+            "realized_pnl": state.realized_pnl,
+            "open_positions": state.open_positions,
+        },
+        "positions": [
+            {"symbol": p[0], "strategy": p[1], "quantity": p[2],
+             "entry": float(p[3]), "stop": float(p[4]),
+             "target": float(p[5]), "planned_risk": float(p[6]),
+             "entry_time": p[7].isoformat() if p[7] else None}
+            for p in positions
+        ],
+        "paper_account": {
+            "capital": float(account[0]), "cash": float(account[1]),
+            "realized_pnl": float(account[2]),
+        } if account else None,
+        "last_scan": _auto_last_scan,
+    }
+
+
+@app.get("/auto/trades")
+def auto_trades(authorization: Optional[str] = Header(default=None),
+                limit: int = 100):
+    require_bridge_token(authorization)
+    ensure_auto_engine_tables()
+    with get_db() as conn:
+        rows = conn.execute("""
+            SELECT trade_date, symbol, strategy, quantity, entry_price,
+                   stop_loss, target_price, planned_risk, entry_time,
+                   exit_price, exit_time, exit_reason, gross_pnl,
+                   charges, net_pnl, r_multiple, status, reason
+            FROM auto_trades ORDER BY id DESC LIMIT %s
+        """, (max(1, min(limit, 500)),)).fetchall()
+    return {"mode": "PAPER", "trades": [
+        {"date": str(r[0]), "symbol": r[1], "strategy": r[2],
+         "quantity": r[3], "entry": float(r[4]), "stop": float(r[5]),
+         "target": float(r[6]), "planned_risk": float(r[7]),
+         "entry_time": r[8].isoformat() if r[8] else None,
+         "exit": float(r[9]) if r[9] is not None else None,
+         "exit_time": r[10].isoformat() if r[10] else None,
+         "exit_reason": r[11],
+         "gross_pnl": float(r[12]) if r[12] is not None else None,
+         "charges": float(r[13]) if r[13] is not None else None,
+         "net_pnl": float(r[14]) if r[14] is not None else None,
+         "r_multiple": float(r[15]) if r[15] is not None else None,
+         "status": r[16], "reason": r[17]}
+        for r in rows]}
