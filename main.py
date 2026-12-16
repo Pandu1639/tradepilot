@@ -1274,6 +1274,50 @@ def paper_sell(order: Order):
         )
 
 
+class PaperReset(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    capital: Decimal = Field(gt=0, le=10000000)
+    confirmed: bool = False
+
+
+@app.post("/paper/reset")
+def paper_reset(payload: PaperReset,
+                authorization: Optional[str] = Header(default=None)):
+    require_bridge_token(authorization)
+    if not payload.confirmed:
+        raise HTTPException(
+            status_code=400,
+            detail="Paper reset not confirmed by the user."
+        )
+    with get_db() as conn:
+        conn.execute("DELETE FROM paper_positions")
+        conn.execute("DELETE FROM paper_auto_positions")
+        conn.execute("DELETE FROM paper_trades")
+        conn.execute("""
+            INSERT INTO paper_accounts
+                (id, initial_capital, cash, realized_pnl)
+            VALUES (1, %s, %s, 0)
+            ON CONFLICT (id) DO UPDATE SET
+                initial_capital = EXCLUDED.initial_capital,
+                cash = EXCLUDED.cash,
+                realized_pnl = 0
+        """, (payload.capital, payload.capital))
+        conn.execute("""
+            UPDATE paper_auto_settings
+            SET enabled = FALSE, updated_at = NOW()
+            WHERE id = 1
+        """)
+    return {
+        "capital": float(payload.capital),
+        "cash": float(payload.capital),
+        "invested": 0.0,
+        "realized_pnl": 0.0,
+        "open_positions": 0,
+        "mode": "PAPER",
+        "live_trading": False
+    }
+
+
 @app.get("/paper/test")
 def paper_test():
     return {
