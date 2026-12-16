@@ -259,9 +259,9 @@ def require_bridge_token(authorization: Optional[str] = Header(default=None)):
             status_code=503,
             detail="Bridge is not configured. Set MUSE_BRIDGE_TOKEN in Render."
         )
-    provided = ""
-    if authorization and authorization.startswith("Bearer "):
-        provided = authorization[len("Bearer "):].strip()
+    provided = (authorization or "").strip()
+    if provided.startswith("Bearer "):
+        provided = provided[len("Bearer "):].strip()
     if not provided or not hmac.compare_digest(provided, expected):
         raise HTTPException(status_code=401, detail="Invalid bridge token.")
 
