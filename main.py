@@ -90,23 +90,28 @@ def groww_get_access_token():
 
                 try:
                     error_data = response.json()
-                    error = error_data.get("error", {})
-
-                    if isinstance(error, dict):
+                    if isinstance(error_data, dict):
                         error_code = str(
-                            error.get("code", error_code)
+                            error_data.get("errorCode")
+                            or error_data.get("code")
+                            or error_code
                         )[:80]
-                        error_message = str(
-                            error.get("message", error_message)
-                        )[:250]
-
-                    elif isinstance(error_data, dict):
-                        error_code = str(
-                            error_data.get("code", error_code)
-                        )[:80]
-                        error_message = str(
-                            error_data.get("message", error_message)
-                        )[:250]
+                        nested = error_data.get("errorMessage")
+                        if isinstance(nested, dict):
+                            error_message = str(
+                                nested.get("message") or error_message
+                            )[:250]
+                        elif isinstance(nested, str) and nested:
+                            error_message = nested[:250]
+                        error = error_data.get("error")
+                        if isinstance(error, dict):
+                            error_code = str(
+                                error.get("code") or error_code
+                            )[:80]
+                            if error.get("message"):
+                                error_message = str(error["message"])[:250]
+                        if error_data.get("message"):
+                            error_message = str(error_data["message"])[:250]
 
                 except (ValueError, AttributeError):
                     pass
