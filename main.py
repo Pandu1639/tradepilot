@@ -15,6 +15,7 @@ import requests
 
 from fastapi import FastAPI, Header, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, Field, ConfigDict
 
 
@@ -966,14 +967,123 @@ def execute_paper_sell(conn, symbol, quantity, price, source="MANUAL"):
 # BASIC ROUTES
 # ==========================================
 
-@app.get("/")
+DASHBOARD_HTML = """<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#080b12">
+<title>TradePilot AI Pro</title>
+<style>
+:root{--bg:#080b12;--panel:#101622;--line:#222d3d;--text:#edf3fc;--muted:#8794a8;--blue:#5488ff;--green:#21c995;--red:#ff647c;--yellow:#f5c66b}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif;padding:18px}
+.wrap{max-width:880px;margin:0 auto}
+h1{font-size:26px;margin:4px 0 2px}
+h1 span{color:var(--blue)}
+.sub{color:var(--muted);font-size:13px;margin-bottom:16px}
+.badge{display:inline-block;padding:4px 12px;border-radius:999px;font-size:12px;font-weight:700;letter-spacing:.5px}
+.paper{background:#112b28;border:1px solid #1d5145;color:#52dfb3}
+.on{background:#12283f;border:1px solid #1f4a73;color:#7db8ff}
+.off{background:#2b1a1a;border:1px solid #5c2b2b;color:#ff9aa8}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin:14px 0}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px}
+.label{color:var(--muted);font-size:11px;letter-spacing:1.2px;text-transform:uppercase}
+.value{font-size:22px;font-weight:800;margin-top:6px}
+.small{font-size:13px;color:var(--muted);margin-top:4px;line-height:1.5}
+.pos{color:var(--green)} .neg{color:var(--red)}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px;margin:12px 0}
+.panel h2{font-size:15px;margin:0 0 10px}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{text-align:left;padding:7px 6px;border-bottom:1px solid var(--line)}
+th{color:var(--muted);font-weight:600}
+.empty{color:var(--muted);font-size:13px}
+.foot{color:var(--muted);font-size:12px;text-align:center;margin:18px 0 6px}
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1>TradePilot <span>AI Pro</span></h1>
+<div class="sub">Automatic intraday practice engine &middot; NSE large-cap stocks</div>
+<span class="badge paper">PAPER MODE</span>
+<span class="badge off" id="engineBadge">ENGINE &hellip;</span>
+
+<div class="grid">
+<div class="card"><div class="label">Paper balance</div><div class="value" id="balance">&ndash;</div><div class="small" id="cash"></div></div>
+<div class="card"><div class="label">Realised P&amp;L</div><div class="value" id="pnl">&ndash;</div><div class="small">all time, after charges</div></div>
+<div class="card"><div class="label">Trades today</div><div class="value" id="tradesToday">&ndash;</div><div class="small" id="pnlToday"></div></div>
+<div class="card"><div class="label">Open positions</div><div class="value" id="openPos">&ndash;</div><div class="small">max 1 at a time</div></div>
+</div>
+
+<div class="panel">
+<h2>Auto engine</h2>
+<div class="small" id="engineInfo">Loading&hellip;</div>
+</div>
+
+<div class="panel">
+<h2>Open position</h2>
+<div id="positions"><div class="empty">Loading&hellip;</div></div>
+</div>
+
+<div class="panel">
+<h2>Recent paper trades</h2>
+<div id="trades"><div class="empty">Loading&hellip;</div></div>
+</div>
+
+<div class="foot">Paper trading only &mdash; no real orders are placed from here.<br>
+Auto-refreshes every 30 seconds &middot; <span id="updated"></span></div>
+</div>
+
+<script>
+function inr(v){if(v===null||v===undefined)return "\u2013";return "\u20B9"+Number(v).toLocaleString("en-IN",{maximumFractionDigits:2});}
+function esc(s){return String(s==null?"":s).replace(/[&<>"]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c];});}
+function fmtTime(iso){if(!iso)return "\u2013";var d=new Date(iso);return d.toLocaleString("en-IN",{timeZone:"Asia/Kolkata",day:"2-digit",month:"short",hour:"2-digit",minute:"2-digit"});}
+async function load(){
+ try{
+  var r=await fetch("/dashboard/status");
+  var d=await r.json();
+  var badge=document.getElementById("engineBadge");
+  badge.textContent=d.enabled?"ENGINE ON":"ENGINE OFF";
+  badge.className="badge "+(d.enabled?"on":"off");
+  var acc=d.paper_account||{};
+  document.getElementById("balance").textContent=inr(acc.cash);
+  document.getElementById("cash").textContent="capital "+inr(acc.capital);
+  var pnl=document.getElementById("pnl");
+  pnl.textContent=inr(acc.realized_pnl);
+  pnl.className="value "+((acc.realized_pnl||0)>=0?"pos":"neg");
+  document.getElementById("tradesToday").textContent=d.today.trades_taken+" / "+d.config.max_trades_per_day;
+  document.getElementById("pnlToday").textContent="today P&L "+inr(d.today.realized_pnl);
+  document.getElementById("openPos").textContent=d.today.open_positions;
+  document.getElementById("engineInfo").innerHTML=
+    "Scanning <b>"+d.config.universe_count+" stocks</b> ("+esc(d.config.scan_cadence)+")<br>"+
+    "Entry window <b>"+esc(d.config.entry_window_ist)+" IST</b> &middot; square-off <b>"+esc(d.config.square_off_ist)+" IST</b><br>"+
+    "Risk per trade <b>"+inr(d.config.max_risk_per_trade)+"</b> &middot; daily stop <b>"+inr(d.config.daily_loss_limit)+"</b><br>"+
+    "Last scan: <b>"+fmtTime(d.last_scan.at)+"</b> &mdash; "+esc(d.last_scan.reason);
+  var pos=d.positions||[];
+  document.getElementById("positions").innerHTML=pos.length?
+    "<table><tr><th>Stock</th><th>Qty</th><th>Entry</th><th>Stop</th><th>Target</th></tr>"+
+    pos.map(function(p){return "<tr><td><b>"+esc(p.symbol)+"</b><br><span class='small'>"+esc(p.strategy)+"</span></td><td>"+p.quantity+"</td><td>"+inr(p.entry)+"</td><td>"+inr(p.stop)+"</td><td>"+inr(p.target)+"</td></tr>";}).join("")+"</table>"
+    :"<div class='empty'>No open position. The engine waits for a clear setup.</div>";
+  var tr=d.recent_trades||[];
+  document.getElementById("trades").innerHTML=tr.length?
+    "<table><tr><th>Date</th><th>Stock</th><th>Entry</th><th>Exit</th><th>P&amp;L</th></tr>"+
+    tr.map(function(t){var c=(t.net_pnl||0)>=0?"pos":"neg";return "<tr><td>"+esc(t.date)+"</td><td><b>"+esc(t.symbol)+"</b></td><td>"+inr(t.entry)+"</td><td>"+inr(t.exit)+"</td><td class='"+c+"'>"+inr(t.net_pnl)+"</td></tr>";}).join("")+"</table>"
+    :"<div class='empty'>No paper trades yet.</div>";
+  document.getElementById("updated").textContent="updated "+fmtTime(d.now_ist)+" IST";
+ }catch(e){
+  document.getElementById("engineInfo").textContent="Could not load status. Retrying\u2026";
+ }
+}
+load(); setInterval(load,30000);
+</script>
+</body>
+</html>
+"""
+
+
+@app.get("/", response_class=HTMLResponse)
 def home():
-    return {
-        "app": "TradePilot AI Pro",
-        "status": "running",
-        "mode": "PAPER",
-        "live_trading": False
-    }
+    return HTMLResponse(content=DASHBOARD_HTML)
 
 
 @app.get("/health")
@@ -2117,3 +2227,79 @@ def auto_trades(authorization: Optional[str] = Header(default=None),
          "r_multiple": float(r[15]) if r[15] is not None else None,
          "status": r[16], "reason": r[17]}
         for r in rows]}
+
+
+@app.get("/dashboard/status")
+def dashboard_status():
+    """Public read-only summary for the dashboard page.
+
+    Paper/auto data only: no tokens, no Groww account data, no holdings.
+    """
+    now = datetime.now(ae.IST)
+    payload = {
+        "mode": "PAPER_ONLY",
+        "live_trading": False,
+        "enabled": False,
+        "thread_running": bool(_auto_thread and _auto_thread.is_alive()),
+        "now_ist": now.isoformat(),
+        "config": {
+            "capital": AUTO_CFG.capital,
+            "max_risk_per_trade": AUTO_CFG.max_risk_per_trade,
+            "max_trades_per_day": AUTO_CFG.max_trades_per_day,
+            "daily_loss_limit": AUTO_CFG.daily_loss_limit,
+            "universe_count": len(AUTO_CFG.universe),
+            "scan_cadence": f"{AUTO_CFG.scan_batch_size} symbols every "
+                            "60s, rotating; full universe every ~3 min",
+            "entry_window_ist": "09:30-14:30",
+            "square_off_ist": "15:15",
+        },
+        "today": {"trades_taken": 0, "realized_pnl": 0.0,
+                  "open_positions": 0},
+        "positions": [],
+        "paper_account": None,
+        "recent_trades": [],
+        "last_scan": _auto_last_scan,
+    }
+    try:
+        payload["enabled"] = _auto_enabled()
+        ensure_auto_engine_tables()
+        with get_db() as conn:
+            state = _day_state(conn, now)
+            positions = conn.execute("""
+                SELECT symbol, strategy, quantity, entry_price, stop_loss,
+                       target_price
+                FROM auto_positions""").fetchall()
+            account = conn.execute(
+                "SELECT initial_capital, cash, realized_pnl "
+                "FROM paper_accounts WHERE id=1").fetchone()
+            trades = conn.execute("""
+                SELECT trade_date, symbol, quantity, entry_price,
+                       exit_price, net_pnl, status
+                FROM auto_trades ORDER BY id DESC LIMIT 10""").fetchall()
+        payload["today"] = {
+            "trades_taken": state.trades_taken,
+            "realized_pnl": state.realized_pnl,
+            "open_positions": state.open_positions,
+        }
+        payload["positions"] = [
+            {"symbol": p[0], "strategy": p[1], "quantity": p[2],
+             "entry": float(p[3]), "stop": float(p[4]),
+             "target": float(p[5])}
+            for p in positions
+        ]
+        if account:
+            payload["paper_account"] = {
+                "capital": float(account[0]), "cash": float(account[1]),
+                "realized_pnl": float(account[2]),
+            }
+        payload["recent_trades"] = [
+            {"date": str(t[0]), "symbol": t[1], "quantity": t[2],
+             "entry": float(t[3]),
+             "exit": float(t[4]) if t[4] is not None else None,
+             "net_pnl": float(t[5]) if t[5] is not None else None,
+             "status": t[6]}
+            for t in trades
+        ]
+    except Exception:
+        pass  # dashboard still renders with defaults if DB is unavailable
+    return payload
