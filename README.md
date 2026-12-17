@@ -1,9 +1,13 @@
 # tradepilot
 ## Auto Mode (fully automatic PAPER trading)
 
-Auto mode scans liquid NSE large-caps every 60s during market hours and
-trades the paper account by itself using the playbook strategies:
+Auto mode scans 50 liquid NSE stocks during market hours — 17 symbols
+every 60s in rotating batches, so the full universe is covered every
+~3 minutes without increasing the Groww request rate — and trades the
+paper account by itself using the playbook strategies:
 ORB + VWAP filter (main), VWAP first pullback, CPR bias filter.
+After a Groww 429 rate limit, Groww is skipped for 5 minutes (Yahoo
+fallback) instead of being hammered.
 
 **PAPER ONLY.** The auto engine never places real Groww orders; real
 order endpoints (`/bridge/orders`) stay confirmation-gated.

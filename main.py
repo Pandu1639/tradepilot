@@ -1652,6 +1652,9 @@ AUTO_CFG = ae.AutoConfig.from_env()
 _auto_thread = None
 _auto_thread_lock = threading.Lock()
 _auto_last_scan = {"at": None, "reason": "not started", "source": None}
+_auto_cycle_index = 0                 # rotating scan batch counter
+_prev_levels_cache = {}               # (date, symbol) -> CPR levels
+_groww_cooldown_until = None          # set after a Groww 429
 
 
 def ensure_auto_engine_tables():
@@ -1712,22 +1715,30 @@ def _auto_enabled():
 
 
 def _fetch_candles(symbol, interval, days):
-    """Groww primary, Yahoo fallback. Returns (candles, source)."""
-    try:
-        end = datetime.now(ae.IST)
-        start = end - timedelta(days=days)
-        payload = groww_request("/v1/historical/candles", {
-            "exchange": "NSE", "segment": "CASH",
-            "groww_symbol": f"NSE-{symbol}",
-            "start_time": start.strftime("%Y-%m-%d %H:%M:%S"),
-            "end_time": end.strftime("%Y-%m-%d %H:%M:%S"),
-            "candle_interval": interval,
-        })
-        candles = ae.parse_candles(payload)
-        if candles:
-            return candles, "groww"
-    except Exception:
-        pass
+    """Groww primary, Yahoo fallback. Returns (candles, source).
+
+    After a Groww 429 (rate limit) Groww is skipped for 5 minutes and
+    Yahoo is used instead, so the engine never hammers a limited API.
+    """
+    global _groww_cooldown_until
+    now = datetime.now(ae.IST)
+    if _groww_cooldown_until is None or now >= _groww_cooldown_until:
+        try:
+            end = now
+            start = end - timedelta(days=days)
+            payload = groww_request("/v1/historical/candles", {
+                "exchange": "NSE", "segment": "CASH",
+                "groww_symbol": f"NSE-{symbol}",
+                "start_time": start.strftime("%Y-%m-%d %H:%M:%S"),
+                "end_time": end.strftime("%Y-%m-%d %H:%M:%S"),
+                "candle_interval": interval,
+            })
+            candles = ae.parse_candles(payload)
+            if candles:
+                return candles, "groww"
+        except Exception as exc:
+            if "429" in str(getattr(exc, "detail", exc)):
+                _groww_cooldown_until = now + timedelta(minutes=5)
     # Yahoo fallback (delayed; staleness checked by caller)
     yf_interval = {"5minute": "5m", "1day": "1d"}.get(interval, "5m")
     df = yf.download(symbol + ".NS", period=f"{max(days,2)}d",
@@ -1750,12 +1761,22 @@ def _fetch_candles(symbol, interval, days):
 
 
 def _prev_day_levels(symbol, now):
+    # Previous-day CPR levels do not change intraday: cache per day so
+    # each symbol costs one daily-candle fetch per day, not per cycle.
+    key = (now.date(), symbol)
+    if key in _prev_levels_cache:
+        return _prev_levels_cache[key]
     candles, _src = _fetch_candles(symbol, "1day", 7)
     prev = [c for c in candles if c.ts.date() < now.date()]
-    if not prev:
-        return None
-    last = prev[-1]
-    return ae.cpr(last.high, last.low, last.close)
+    levels = None
+    if prev:
+        last = prev[-1]
+        levels = ae.cpr(last.high, last.low, last.close)
+    if levels is not None:
+        if len(_prev_levels_cache) > 200:
+            _prev_levels_cache.clear()
+        _prev_levels_cache[key] = levels
+    return levels
 
 
 def _day_state(conn, now):
@@ -1852,6 +1873,7 @@ def _auto_exit(conn, pos, ltp, reason, now):
 
 def auto_run_cycle(now=None):
     """One engine cycle. Safe to call anytime; idles outside market."""
+    global _auto_cycle_index
     assert ae.PAPER_ONLY
     now = now or datetime.now(ae.IST)
     result = {"at": now.isoformat(), "actions": [], "reason": None,
@@ -1911,8 +1933,11 @@ def auto_run_cycle(now=None):
         _auto_last_scan.update(at=result["at"], reason=why)
         return result
 
+    batch = ae.scan_batch(AUTO_CFG.universe, _auto_cycle_index,
+                          AUTO_CFG.scan_batch_size)
+    _auto_cycle_index += 1
     scanned = 0
-    for symbol in AUTO_CFG.universe:
+    for symbol in batch:
         try:
             candles, source = _fetch_candles(symbol, "5minute", 2)
             todays = ae.completed_candles(
@@ -1937,7 +1962,12 @@ def auto_run_cycle(now=None):
             result["actions"].append(
                 {"symbol": symbol, "error": str(exc)[:160]})
     if not result["reason"]:
-        result["reason"] = f"scanned {scanned} symbols, no valid setup"
+        batches = (len(AUTO_CFG.universe) + AUTO_CFG.scan_batch_size - 1) \
+            // AUTO_CFG.scan_batch_size
+        result["reason"] = (
+            f"scanned {scanned}/{len(batch)} symbols "
+            f"(batch {(_auto_cycle_index - 1) % batches + 1}/{batches}, "
+            f"universe {len(AUTO_CFG.universe)}), no valid setup")
     _auto_last_scan.update(at=result["at"], reason=result["reason"])
     return result
 
@@ -2033,6 +2063,10 @@ def auto_status(authorization: Optional[str] = Header(default=None)):
             "daily_loss_limit": AUTO_CFG.daily_loss_limit,
             "target_r": AUTO_CFG.target_r,
             "universe": list(AUTO_CFG.universe),
+            "universe_count": len(AUTO_CFG.universe),
+            "scan_batch_size": AUTO_CFG.scan_batch_size,
+            "scan_cadence": f"{AUTO_CFG.scan_batch_size} symbols every "
+                            "60s, rotating; full universe every ~3 min",
             "entry_window_ist": "09:30-14:30",
             "square_off_ist": "15:15",
         },
