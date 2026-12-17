@@ -5,7 +5,7 @@ HARD SAFETY: PAPER_ONLY. This module contains no Groww order code and
 must never call any real order endpoint. It only reads market data
 (candles/LTP) and simulates fills against the paper account.
 
-Strategies (from the intraday playbook)[:60]
+Strategies (from the intraday playbook):
   1. ORB + VWAP filter (main)
   2. VWAP first pullback
   3. CPR bias filter (applied to both)
@@ -28,7 +28,7 @@ PAPER_ONLY = True
 assert PAPER_ONLY, "Auto engine must remain paper-only"
 
 
-def _env_float(name, default)[:60]
+def _env_float(name, default):
     try:
         return float(os.getenv(name, "") or default)
     except ValueError:
@@ -51,7 +51,7 @@ class AutoConfig:
     square_off: dtime = dtime(15, 15)      # hard square-off 15:15 IST
     time_exit_minutes: int = 45            # no follow-through -> exit
     # 50 big liquid NSE names, scanned in rotating batches (see
-    # scan_batch)[:60] 17 symbols per 60s cycle, full universe every
+    # scan_batch): 17 symbols per 60s cycle, full universe every
     # ~3 minutes. Includes lower-priced liquid names (SBIN, ITC,
     # ONGC, NTPC, POWERGRID, COALINDIA, IOC, BPCL, VEDL, TATASTEEL,
     # BANKBARODA, PNB, CANBK, IDFCFIRSTB, BEL) so even ₹500-₹1,000
@@ -71,7 +71,7 @@ class AutoConfig:
     scan_batch_size: int = 17   # symbols per 60s cycle, rotating
 
     @classmethod
-    def from_env(cls)[:60]
+    def from_env(cls):
         cfg = cls()
         cfg.capital = _env_float("AUTO_CAPITAL", cfg.capital)
         cfg.max_risk_per_trade = _env_float("AUTO_MAX_RISK", cfg.max_risk_per_trade)
@@ -84,7 +84,7 @@ class AutoConfig:
         return cfg
 
 
-def scan_batch(universe, cycle_index, batch_size=10)[:60]
+def scan_batch(universe, cycle_index, batch_size=10):
     """Rotating slice of the universe for one scan cycle.
 
     Cycle 0 -> symbols 0-9, cycle 1 -> 10-19, cycle 2 -> 20-29,
@@ -111,16 +111,16 @@ class Candle:
     volume: float = 0.0
 
 
-def parse_candles(raw)[:60]
+def parse_candles(raw):
     """Parse Groww candle payloads: list of [ts,o,h,l,c,v] or dicts."""
     candles = []
     if not raw:
         return candles
-    if isinstance(raw, dict)[:60]
+    if isinstance(raw, dict):
         raw = raw.get("candles") or raw.get("data") or []
     for row in raw:
         try:
-            if isinstance(row, dict)[:60]
+            if isinstance(row, dict):
                 ts_raw = row.get("timestamp") or row.get("time") or row.get("date")
                 o = row.get("open"); h = row.get("high")
                 l = row.get("low"); c = row.get("close")
@@ -129,30 +129,30 @@ def parse_candles(raw)[:60]
                 ts_raw, o, h, l, c = row[0], row[1], row[2], row[3], row[4]
                 v = row[5] if len(row) > 5 else 0
             ts = _parse_ts(ts_raw)
-            if ts is None or None in (o, h, l, c)[:60]
+            if ts is None or None in (o, h, l, c):
                 continue
             candles.append(Candle(ts, float(o), float(h), float(l),
                                   float(c), float(v or 0)))
-        except (TypeError, ValueError, IndexError)[:60]
+        except (TypeError, ValueError, IndexError):
             continue
     candles.sort(key=lambda x: x.ts)
     return candles
 
 
-def _parse_ts(value)[:60]
+def _parse_ts(value):
     if value is None:
         return None
-    if isinstance(value, (int, float))[:60]
+    if isinstance(value, (int, float)):
         # epoch seconds or milliseconds
         secs = value / 1000.0 if value > 1e11 else float(value)
         return datetime.fromtimestamp(secs, tz=IST)
     text = str(value).strip()
-    if text.replace(".", "", 1).isdigit()[:60]
+    if text.replace(".", "", 1).isdigit():
         return _parse_ts(float(text))
     try:
         dt = datetime.fromisoformat(text.replace("Z", "+00:00"))
     except ValueError:
-        for fmt in ("%Y-%m-%d %H:%M:%S", "%Y-%m-%d %H:%M", "%Y-%m-%d")[:60]
+        for fmt in ("%Y-%m-%d %H:%M:%S", "%Y-%m-%d %H:%M", "%Y-%m-%d"):
             try:
                 dt = datetime.strptime(text, fmt)
                 break
@@ -165,18 +165,18 @@ def _parse_ts(value)[:60]
     return dt.astimezone(IST)
 
 
-def today_candles(candles, now)[:60]
+def today_candles(candles, now):
     return [c for c in candles if c.ts.date() == now.date()]
 
 
-def completed_candles(candles, now, minutes=5)[:60]
+def completed_candles(candles, now, minutes=5):
     """Drop the still-forming last candle."""
     return [c for c in candles
             if c.ts + timedelta(minutes=minutes) <= now]
 
 
 # ---------------------------------------------------------------- indicators
-def vwap(candles)[:60]
+def vwap(candles):
     total_pv = 0.0
     total_v = 0.0
     for c in candles:
@@ -187,7 +187,7 @@ def vwap(candles)[:60]
     return total_pv / total_v if total_v else None
 
 
-def opening_range(candles)[:60]
+def opening_range(candles):
     """9:15-9:30 IST range from 5-min candles."""
     window = [c for c in candles
               if dtime(9, 15) <= c.ts.time() < dtime(9, 30)]
@@ -196,7 +196,7 @@ def opening_range(candles)[:60]
     return max(c.high for c in window), min(c.low for c in window)
 
 
-def cpr(prev_high, prev_low, prev_close)[:60]
+def cpr(prev_high, prev_low, prev_close):
     pivot = (prev_high + prev_low + prev_close) / 3.0
     bc = (prev_high + prev_low) / 2.0
     tc = 2 * pivot - bc
@@ -211,7 +211,7 @@ def cpr(prev_high, prev_low, prev_close)[:60]
     }
 
 
-def cpr_bias(price, levels)[:60]
+def cpr_bias(price, levels):
     if levels is None:
         return "unknown"
     if price > levels["tc"]:
@@ -221,7 +221,7 @@ def cpr_bias(price, levels)[:60]
     return "inside"          # no-trade zone
 
 
-def position_qty(entry, stop, max_risk, cash_available)[:60]
+def position_qty(entry, stop, max_risk, cash_available):
     """qty = risk / |entry-stop|, capped by cash (no margin)."""
     per_share_risk = abs(entry - stop)
     if per_share_risk <= 0 or entry <= 0:
@@ -231,7 +231,7 @@ def position_qty(entry, stop, max_risk, cash_available)[:60]
     return max(0, min(qty, affordable))
 
 
-def estimate_charges(buy_value, sell_value)[:60]
+def estimate_charges(buy_value, sell_value):
     """Estimated intraday equity round-trip charges (₹)."""
     brokerage = min(20.0, 0.0003 * buy_value) + min(20.0, 0.0003 * sell_value)
     stt = 0.00025 * sell_value
@@ -254,7 +254,7 @@ class Signal:
     reason: str = ""
 
 
-def orb_signal(symbol, candles_today, levels, cfg)[:60]
+def orb_signal(symbol, candles_today, levels, cfg):
     """ORB long: 5-min close above ORH, above VWAP, volume expansion,
     CPR not bearish. candles_today must be completed candles only."""
     if len(candles_today) < 4:
@@ -264,7 +264,7 @@ def orb_signal(symbol, candles_today, levels, cfg)[:60]
         return None
     orh, orl = rng
     last = candles_today[-1]
-    if last.ts.time() < dtime(9, 30)[:60]
+    if last.ts.time() < dtime(9, 30):
         return None
     range_height = orh - orl
     if range_height <= 0:
@@ -274,7 +274,7 @@ def orb_signal(symbol, candles_today, levels, cfg)[:60]
         return None
     # breakout must be fresh: previous candle not already above ORH
     prev = candles_today[-2]
-    if not (last.close > orh and prev.close <= orh)[:60]
+    if not (last.close > orh and prev.close <= orh):
         return None
     vw = vwap(candles_today)
     if vw is None or last.close <= vw:
@@ -283,9 +283,9 @@ def orb_signal(symbol, candles_today, levels, cfg)[:60]
     or_vols = [c.volume for c in candles_today
                if dtime(9, 15) <= c.ts.time() < dtime(9, 30) and c.volume > 0]
     if or_vols and last.volume > 0:
-        if last.volume < 0.8 * (sum(or_vols) / len(or_vols))[:60]
+        if last.volume < 0.8 * (sum(or_vols) / len(or_vols)):
             return None
-    if cpr_bias(last.close, levels) in ("bearish", "inside")[:60]
+    if cpr_bias(last.close, levels) in ("bearish", "inside"):
         return None
     entry = last.close
     stop = (orh + orl) / 2.0
@@ -299,12 +299,12 @@ def orb_signal(symbol, candles_today, levels, cfg)[:60]
                   f"{vw:.2f}, CPR {cpr_bias(entry, levels)}")
 
 
-def vwap_pullback_signal(symbol, candles_today, levels, cfg)[:60]
+def vwap_pullback_signal(symbol, candles_today, levels, cfg):
     """First VWAP pullback in an uptrend (long only)."""
     if len(candles_today) < 10:
         return None
     last = candles_today[-1]
-    if last.ts.time() < dtime(9, 45)[:60]
+    if last.ts.time() < dtime(9, 45):
         return None
     vw = vwap(candles_today)
     vw_prev = vwap(candles_today[:-6])
@@ -318,7 +318,7 @@ def vwap_pullback_signal(symbol, candles_today, levels, cfg)[:60]
         return None
     pullback = candles_today[-2]
     # pullback candle dipped to VWAP (within 0.15%) and held above it
-    if not (pullback.low <= vw * 1.0015 and pullback.close > vw * 0.998)[:60]
+    if not (pullback.low <= vw * 1.0015 and pullback.close > vw * 0.998):
         return None
     # trigger: last candle closes above pullback high
     if last.close <= pullback.high or last.close <= vw:
@@ -326,7 +326,7 @@ def vwap_pullback_signal(symbol, candles_today, levels, cfg)[:60]
     # first pullback only: no earlier dip to VWAP in today's session
     earlier = candles_today[:-2]
     dips = 0
-    for i, c in enumerate(earlier)[:60]
+    for i, c in enumerate(earlier):
         if i < 6:
             continue
         vw_i = vwap(earlier[:i + 1])
@@ -334,7 +334,7 @@ def vwap_pullback_signal(symbol, candles_today, levels, cfg)[:60]
             dips += 1
     if dips > 0:
         return None
-    if cpr_bias(last.close, levels) in ("bearish", "inside")[:60]
+    if cpr_bias(last.close, levels) in ("bearish", "inside"):
         return None
     entry = last.close
     stop = pullback.low * 0.999
@@ -347,7 +347,7 @@ def vwap_pullback_signal(symbol, candles_today, levels, cfg)[:60]
                   f"{entry:.2f} > pullback high {pullback.high:.2f}")
 
 
-def scan_symbol(symbol, candles_today, levels, cfg)[:60]
+def scan_symbol(symbol, candles_today, levels, cfg):
     return (orb_signal(symbol, candles_today, levels, cfg)
             or vwap_pullback_signal(symbol, candles_today, levels, cfg))
 
@@ -359,8 +359,8 @@ class DayState:
     realized_pnl: float = 0.0
     open_positions: int = 0
 
-    def can_enter(self, cfg, now)[:60]
-        if not (cfg.entry_start <= now.time() <= cfg.entry_end)[:60]
+    def can_enter(self, cfg, now):
+        if not (cfg.entry_start <= now.time() <= cfg.entry_end):
             return False, "outside entry window 09:30-14:30 IST"
         if now.weekday() >= 5:
             return False, "weekend"
@@ -373,7 +373,7 @@ class DayState:
         return True, "ok"
 
 
-def exit_reason(position, ltp, now, cfg)[:60]
+def exit_reason(position, ltp, now, cfg):
     """position: dict with stop, target, entry_time (datetime IST)."""
     if now.time() >= cfg.square_off:
         return "SQUARE_OFF_1515"
@@ -390,14 +390,14 @@ def exit_reason(position, ltp, now, cfg)[:60]
     return None
 
 
-def simulate_fill(price, side, cfg)[:60]
+def simulate_fill(price, side, cfg):
     """Paper fill at LTP with slippage against us."""
     if side == "BUY":
         return round(price * (1 + cfg.slippage_pct), 2)
     return round(price * (1 - cfg.slippage_pct), 2)
 
 
-def trade_pnl(entry_fill, exit_fill, qty)[:60]
+def trade_pnl(entry_fill, exit_fill, qty):
     gross = (exit_fill - entry_fill) * qty
     charges = estimate_charges(entry_fill * qty, exit_fill * qty)
     return round(gross, 2), charges, round(gross - charges, 2)
