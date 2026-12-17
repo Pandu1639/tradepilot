@@ -1004,7 +1004,7 @@ th{color:var(--muted);font-weight:600}
 <body>
 <div class="wrap">
 <h1>TradePilot <span>AI Pro</span></h1>
-<div class="sub">Automatic intraday practice engine &middot; NSE large-cap stocks</div>
+<div class="sub">Automatic intraday practice &middot; NSE (day) + US (night), paper only</div>
 <span class="badge paper">PAPER MODE</span>
 <span class="badge off" id="engineBadge">ENGINE &hellip;</span>
 
@@ -1028,6 +1028,13 @@ th{color:var(--muted);font-weight:600}
 <div class="panel">
 <h2>Recent paper trades</h2>
 <div id="trades"><div class="empty">Loading&hellip;</div></div>
+</div>
+
+<div class="panel">
+<h2>US market &mdash; paper setup 2 <span class="badge off" id="usBadge">US &hellip;</span></h2>
+<div class="small" id="usInfo">Loading&hellip;</div>
+<div id="usPositions" style="margin-top:10px"></div>
+<div id="usTrades" style="margin-top:10px"></div>
 </div>
 
 <div class="foot">Paper trading only &mdash; no real orders are placed from here.<br>
@@ -1069,6 +1076,31 @@ async function load(){
     "<table><tr><th>Date</th><th>Stock</th><th>Entry</th><th>Exit</th><th>P&amp;L</th></tr>"+
     tr.map(function(t){var c=(t.net_pnl||0)>=0?"pos":"neg";return "<tr><td>"+esc(t.date)+"</td><td><b>"+esc(t.symbol)+"</b></td><td>"+inr(t.entry)+"</td><td>"+inr(t.exit)+"</td><td class='"+c+"'>"+inr(t.net_pnl)+"</td></tr>";}).join("")+"</table>"
     :"<div class='empty'>No paper trades yet.</div>";
+  var u=d.us;
+  if(u){
+   var ub=document.getElementById("usBadge");
+   ub.textContent=u.enabled?(u.market_open?"US ENGINE ON":"US ON \u00b7 MARKET CLOSED"):"US ENGINE OFF";
+   ub.className="badge "+(u.enabled?"on":"off");
+   function usd(v){if(v===null||v===undefined)return "\u2013";return "$"+Number(v).toLocaleString("en-US",{maximumFractionDigits:2});}
+   var ua=u.paper_account||{};
+   document.getElementById("usInfo").innerHTML=
+     "US paper balance <b>"+usd(ua.cash)+"</b> (capital "+usd(ua.capital)+") &middot; realised P&L <b>"+usd(ua.realized_pnl)+"</b><br>"+
+     "Trades today <b>"+u.today.trades_taken+" / "+u.config.max_trades_per_day+"</b> &middot; today P&L <b>"+usd(u.today.realized_pnl)+"</b> &middot; open <b>"+u.today.open_positions+"</b><br>"+
+     "Scanning <b>"+u.config.universe_count+" US stocks</b> ("+esc(u.config.scan_cadence)+")<br>"+
+     "Session <b>"+esc(u.config.session_ist)+"</b> &middot; entry <b>"+esc(u.config.entry_windows_ist)+"</b> &middot; square-off <b>"+esc(u.config.square_off_et)+"</b><br>"+
+     "Risk per trade <b>"+usd(u.config.max_risk_per_trade)+"</b> &middot; daily stop <b>"+usd(u.config.daily_loss_limit)+"</b><br>"+
+     "Last scan: <b>"+fmtTime(u.last_scan.at)+"</b> &mdash; "+esc(u.last_scan.reason);
+   var up=u.positions||[];
+   document.getElementById("usPositions").innerHTML=up.length?
+     "<table><tr><th>US stock</th><th>Qty</th><th>Entry</th><th>Stop</th><th>Target</th></tr>"+
+     up.map(function(p){return "<tr><td><b>"+esc(p.symbol)+"</b><br><span class='small'>"+esc(p.strategy)+"</span></td><td>"+p.quantity+"</td><td>"+usd(p.entry)+"</td><td>"+usd(p.stop)+"</td><td>"+usd(p.target)+"</td></tr>";}).join("")+"</table>"
+     :"<div class='empty'>No open US position.</div>";
+   var ut=u.recent_trades||[];
+   document.getElementById("usTrades").innerHTML=ut.length?
+     "<table><tr><th>Date</th><th>US stock</th><th>Entry</th><th>Exit</th><th>P&amp;L</th></tr>"+
+     ut.map(function(t){var c=(t.net_pnl||0)>=0?"pos":"neg";return "<tr><td>"+esc(t.date)+"</td><td><b>"+esc(t.symbol)+"</b></td><td>"+usd(t.entry)+"</td><td>"+usd(t.exit)+"</td><td class='"+c+"'>"+usd(t.net_pnl)+"</td></tr>";}).join("")+"</table>"
+     :"<div class='empty'>No US paper trades yet.</div>";
+  }
   document.getElementById("updated").textContent="updated "+fmtTime(d.now_ist)+" IST";
  }catch(e){
   document.getElementById("engineInfo").textContent="Could not load status. Retrying\u2026";
@@ -2302,4 +2334,459 @@ def dashboard_status():
         ]
     except Exception:
         pass  # dashboard still renders with defaults if DB is unavailable
+    try:
+        payload["us"] = _us_status_payload()
+    except Exception:
+        payload["us"] = None
     return payload
+
+
+# ==========================================
+# US AUTO MODE — PAPER ONLY (second setup)
+# Separate $10,000 US paper account. No broker, no real orders.
+# Data: Yahoo Finance chart API. Session 09:30-16:00 ET
+# (20:00-02:30 IST winter). Enabled by default so it scans at
+# the US open; kill switch via POST /us-auto/stop.
+# ==========================================
+
+import us_auto_engine as use
+
+US_CFG = use.UsAutoConfig.from_env()
+_us_thread = None
+_us_thread_lock = threading.Lock()
+_us_last_scan = {"at": None, "reason": "not started", "source": None}
+_us_cycle_index = 0
+_us_levels_cache = {}
+
+
+def ensure_us_tables():
+    with get_db() as conn:
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS us_auto_state (
+                id INTEGER PRIMARY KEY,
+                enabled BOOLEAN NOT NULL DEFAULT TRUE,
+                updated_at TIMESTAMPTZ DEFAULT NOW()
+            )""")
+        conn.execute("""
+            INSERT INTO us_auto_state (id, enabled) VALUES (1, TRUE)
+            ON CONFLICT (id) DO NOTHING""")
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS us_auto_account (
+                id INTEGER PRIMARY KEY,
+                initial_capital NUMERIC NOT NULL,
+                cash NUMERIC NOT NULL,
+                realized_pnl NUMERIC NOT NULL DEFAULT 0,
+                updated_at TIMESTAMPTZ DEFAULT NOW()
+            )""")
+        conn.execute("""
+            INSERT INTO us_auto_account (id, initial_capital, cash)
+            VALUES (1, %s, %s) ON CONFLICT (id) DO NOTHING
+        """, (US_CFG.capital, US_CFG.capital))
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS us_auto_positions (
+                symbol TEXT PRIMARY KEY,
+                strategy TEXT NOT NULL,
+                quantity INTEGER NOT NULL,
+                entry_price NUMERIC NOT NULL,
+                stop_loss NUMERIC NOT NULL,
+                target_price NUMERIC NOT NULL,
+                planned_risk NUMERIC NOT NULL,
+                entry_time TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+                reason TEXT
+            )""")
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS us_auto_trades (
+                id SERIAL PRIMARY KEY,
+                trade_date DATE NOT NULL,
+                symbol TEXT NOT NULL,
+                strategy TEXT NOT NULL,
+                quantity INTEGER NOT NULL,
+                entry_price NUMERIC NOT NULL,
+                stop_loss NUMERIC NOT NULL,
+                target_price NUMERIC NOT NULL,
+                planned_risk NUMERIC NOT NULL,
+                entry_time TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+                exit_price NUMERIC,
+                exit_time TIMESTAMPTZ,
+                exit_reason TEXT,
+                gross_pnl NUMERIC,
+                charges NUMERIC,
+                net_pnl NUMERIC,
+                r_multiple NUMERIC,
+                status TEXT NOT NULL DEFAULT 'OPEN',
+                reason TEXT
+            )""")
+
+
+def _us_enabled():
+    try:
+        with get_db() as conn:
+            row = conn.execute(
+                "SELECT enabled FROM us_auto_state WHERE id=1").fetchone()
+            return bool(row and row[0])
+    except Exception:
+        return False
+
+
+def _us_day_state(conn, now):
+    et = now.astimezone(use.ET)
+    row = conn.execute("""
+        SELECT COUNT(*), COALESCE(SUM(net_pnl),0) FROM us_auto_trades
+        WHERE trade_date = %s
+    """, (et.date(),)).fetchone()
+    open_count = conn.execute(
+        "SELECT COUNT(*) FROM us_auto_positions").fetchone()[0]
+    return use.UsDayState(trades_taken=int(row[0]),
+                          realized_pnl=float(row[1]),
+                          open_positions=int(open_count))
+
+
+def _us_prev_levels(symbol, now):
+    key = (now.astimezone(use.ET).date(), symbol)
+    if key in _us_levels_cache:
+        return _us_levels_cache[key]
+    daily = use.fetch_yahoo_candles(symbol, "1d", "7d")
+    levels = use.prev_session_levels(daily, now)
+    if levels is not None:
+        if len(_us_levels_cache) > 100:
+            _us_levels_cache.clear()
+        _us_levels_cache[key] = levels
+    return levels
+
+
+def _us_enter(conn, signal, now):
+    account = conn.execute(
+        "SELECT cash FROM us_auto_account WHERE id=1 FOR UPDATE").fetchone()
+    if not account:
+        return None
+    cash = float(account[0])
+    fill = use.simulate_fill(signal.entry, "BUY", US_CFG)
+    qty = ae.position_qty(fill, signal.stop,
+                          US_CFG.max_risk_per_trade, cash)
+    if qty <= 0:
+        return None
+    planned_risk = round(qty * (fill - signal.stop), 2)
+    cost = money(Decimal(str(fill)) * qty)
+    conn.execute("UPDATE us_auto_account SET cash=%s, updated_at=NOW() "
+                 "WHERE id=1", (money(Decimal(str(cash)) - cost),))
+    conn.execute("""
+        INSERT INTO us_auto_positions
+            (symbol, strategy, quantity, entry_price, stop_loss,
+             target_price, planned_risk, entry_time, reason)
+        VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)
+    """, (signal.symbol, signal.strategy, qty, fill, signal.stop,
+          signal.target, planned_risk, now, signal.reason))
+    conn.execute("""
+        INSERT INTO us_auto_trades
+            (trade_date, symbol, strategy, quantity, entry_price,
+             stop_loss, target_price, planned_risk, entry_time, reason)
+        VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+    """, (now.astimezone(use.ET).date(), signal.symbol, signal.strategy,
+          qty, fill, signal.stop, signal.target, planned_risk, now,
+          signal.reason))
+    return {"symbol": signal.symbol, "strategy": signal.strategy,
+            "quantity": qty, "entry": fill, "stop": signal.stop,
+            "target": signal.target, "planned_risk": planned_risk,
+            "reason": signal.reason, "mode": "PAPER", "currency": "USD"}
+
+
+def _us_exit(conn, pos, ltp, reason, now):
+    symbol, qty = pos[0], int(pos[1])
+    entry, planned_risk = float(pos[2]), float(pos[5])
+    fill = use.simulate_fill(ltp, "SELL", US_CFG)
+    gross, charges, net = use.trade_pnl(entry, fill, qty)
+    r_mult = round(net / planned_risk, 3) if planned_risk else 0.0
+    account = conn.execute(
+        "SELECT cash, realized_pnl FROM us_auto_account WHERE id=1 "
+        "FOR UPDATE").fetchone()
+    new_cash = money(Decimal(str(account[0]))
+                     + Decimal(str(fill)) * qty - Decimal(str(charges)))
+    new_pnl = money(Decimal(str(account[1])) + Decimal(str(net)))
+    conn.execute("UPDATE us_auto_account SET cash=%s, realized_pnl=%s, "
+                 "updated_at=NOW() WHERE id=1", (new_cash, new_pnl))
+    conn.execute("DELETE FROM us_auto_positions WHERE symbol=%s", (symbol,))
+    conn.execute("""
+        UPDATE us_auto_trades SET exit_price=%s, exit_time=%s,
+            exit_reason=%s, gross_pnl=%s, charges=%s, net_pnl=%s,
+            r_multiple=%s, status='CLOSED'
+        WHERE id = (SELECT MAX(id) FROM us_auto_trades
+                    WHERE symbol=%s AND status='OPEN')
+    """, (fill, now, reason, gross, charges, net, r_mult, symbol))
+    return {"symbol": symbol, "exit": fill, "reason": reason,
+            "net_pnl": net, "charges": charges, "r_multiple": r_mult,
+            "mode": "PAPER", "currency": "USD"}
+
+
+def us_run_cycle(now=None):
+    """One US engine cycle. Safe anytime; idles outside US hours."""
+    global _us_cycle_index
+    assert use.PAPER_ONLY
+    now = now or datetime.now(use.ET)
+    result = {"at": now.isoformat(), "actions": [], "reason": None,
+              "mode": "PAPER", "live_trading": False}
+    if not use.is_market_open(now, US_CFG):
+        et = now.astimezone(use.ET)
+        result["reason"] = (
+            "US market closed (09:30-16:00 ET = "
+            f"{use.session_ist_label(now, US_CFG)}); now "
+            f"{et:%a %H:%M} ET")
+        _us_last_scan.update(at=result["at"], reason=result["reason"])
+        return result
+
+    ensure_us_tables()
+    enabled = _us_enabled()
+
+    # 1) exits first (even if kill switch off)
+    with get_db() as conn:
+        positions = conn.execute("""
+            SELECT symbol, quantity, entry_price, stop_loss,
+                   target_price, planned_risk, entry_time, strategy
+            FROM us_auto_positions""").fetchall()
+    for pos in positions:
+        symbol = pos[0]
+        try:
+            candles = use.fetch_yahoo_candles(symbol, "5m", "2d")
+            todays = use.session_candles(candles, now)
+            if not todays:
+                continue
+            ltp = todays[-1].close
+            entry_time = pos[6]
+            if entry_time.tzinfo is None:
+                entry_time = entry_time.replace(tzinfo=use.ET)
+            reason = use.exit_reason(
+                {"entry": float(pos[2]), "stop": float(pos[3]),
+                 "target": float(pos[4]), "entry_time": entry_time},
+                ltp, now, US_CFG)
+            if reason:
+                with get_db() as conn:
+                    result["actions"].append(
+                        {"exit": _us_exit(conn, pos, ltp, reason, now)})
+        except Exception as exc:
+            result["actions"].append(
+                {"symbol": symbol, "error": str(exc)[:160]})
+
+    # 2) entries
+    if not enabled:
+        result["reason"] = "US auto mode OFF (kill switch) - exits managed"
+        _us_last_scan.update(at=result["at"], reason=result["reason"])
+        return result
+    with get_db() as conn:
+        state = _us_day_state(conn, now)
+    ok, why = state.can_enter(US_CFG, now)
+    if not ok:
+        result["reason"] = why
+        _us_last_scan.update(at=result["at"], reason=why)
+        return result
+
+    batch = ae.scan_batch(US_CFG.universe, _us_cycle_index,
+                          US_CFG.scan_batch_size)
+    _us_cycle_index += 1
+    scanned = 0
+    for symbol in batch:
+        try:
+            candles = use.fetch_yahoo_candles(symbol, "5m", "2d")
+            todays = use.completed(use.session_candles(candles, now), now)
+            if len(todays) < 4:
+                continue
+            age_min = (now - todays[-1].ts).total_seconds() / 60.0
+            if age_min > 25:
+                continue  # stale Yahoo data - do not trade on it
+            scanned += 1
+            levels = _us_prev_levels(symbol, now)
+            signal = use.scan_symbol(symbol, todays, levels, US_CFG)
+            if signal:
+                with get_db() as conn:
+                    entered = _us_enter(conn, signal, now)
+                if entered:
+                    entered["data_source"] = "yahoo"
+                    result["actions"].append({"entry": entered})
+                    result["reason"] = f"entered {symbol} via {signal.strategy}"
+                    break
+        except Exception as exc:
+            result["actions"].append(
+                {"symbol": symbol, "error": str(exc)[:160]})
+    if not result["reason"]:
+        batches = (len(US_CFG.universe) + US_CFG.scan_batch_size - 1) \
+            // US_CFG.scan_batch_size
+        result["reason"] = (
+            f"scanned {scanned}/{len(batch)} US symbols "
+            f"(batch {(_us_cycle_index - 1) % batches + 1}/{batches}, "
+            f"universe {len(US_CFG.universe)}), no valid setup")
+    _us_last_scan.update(at=result["at"], reason=result["reason"],
+                         source="yahoo")
+    return result
+
+
+def _us_loop():
+    while True:
+        try:
+            us_run_cycle()
+        except Exception as exc:  # never let the loop die
+            _us_last_scan.update(
+                at=datetime.now(use.ET).isoformat(),
+                reason=f"cycle error: {str(exc)[:200]}")
+        time.sleep(60)
+
+
+def _ensure_us_thread():
+    global _us_thread
+    with _us_thread_lock:
+        if _us_thread is None or not _us_thread.is_alive():
+            _us_thread = threading.Thread(
+                target=_us_loop, daemon=True, name="us-auto-paper-engine")
+            _us_thread.start()
+    return True
+
+
+@app.on_event("startup")
+def us_auto_startup():
+    # Paper only, enabled by default: thread always runs and idles
+    # outside US hours, scanning from the 09:30 ET open. Kill switch
+    # state in us_auto_state survives restarts.
+    try:
+        ensure_us_tables()
+        _ensure_us_thread()
+    except Exception:
+        pass  # never block app startup for the paper engine
+
+
+def _us_status_payload():
+    now = datetime.now(use.ET)
+    payload = {
+        "mode": "PAPER_ONLY",
+        "live_trading": False,
+        "currency": "USD",
+        "enabled": False,
+        "thread_running": bool(_us_thread and _us_thread.is_alive()),
+        "market_open": use.is_market_open(now, US_CFG),
+        "now_et": now.isoformat(),
+        "now_ist": now.astimezone(use.IST).isoformat(),
+        "config": {
+            "capital": US_CFG.capital,
+            "max_risk_per_trade": US_CFG.max_risk_per_trade,
+            "max_trades_per_day": US_CFG.max_trades_per_day,
+            "daily_loss_limit": US_CFG.daily_loss_limit,
+            "target_r": US_CFG.target_r,
+            "universe": list(US_CFG.universe),
+            "universe_count": len(US_CFG.universe),
+            "scan_batch_size": US_CFG.scan_batch_size,
+            "scan_cadence": f"{US_CFG.scan_batch_size} symbols every "
+                            "60s, rotating; full universe every ~3 min",
+            "session_et": "09:30-16:00 ET",
+            "session_ist": use.session_ist_label(now, US_CFG),
+            "entry_windows_et": "09:45-12:00, 15:00-15:30 ET",
+            "entry_windows_ist": use.entry_windows_ist_label(now, US_CFG),
+            "square_off_et": "15:55 ET",
+        },
+        "today": {"trades_taken": 0, "realized_pnl": 0.0,
+                  "open_positions": 0},
+        "positions": [],
+        "paper_account": None,
+        "recent_trades": [],
+        "last_scan": _us_last_scan,
+    }
+    try:
+        payload["enabled"] = _us_enabled()
+        ensure_us_tables()
+        with get_db() as conn:
+            state = _us_day_state(conn, now)
+            positions = conn.execute("""
+                SELECT symbol, strategy, quantity, entry_price, stop_loss,
+                       target_price, planned_risk, entry_time
+                FROM us_auto_positions""").fetchall()
+            account = conn.execute(
+                "SELECT initial_capital, cash, realized_pnl "
+                "FROM us_auto_account WHERE id=1").fetchone()
+            trades = conn.execute("""
+                SELECT trade_date, symbol, quantity, entry_price,
+                       exit_price, net_pnl, status
+                FROM us_auto_trades ORDER BY id DESC LIMIT 10""").fetchall()
+        payload["today"] = {
+            "trades_taken": state.trades_taken,
+            "realized_pnl": state.realized_pnl,
+            "open_positions": state.open_positions,
+        }
+        payload["positions"] = [
+            {"symbol": p[0], "strategy": p[1], "quantity": p[2],
+             "entry": float(p[3]), "stop": float(p[4]),
+             "target": float(p[5]), "planned_risk": float(p[6]),
+             "entry_time": p[7].isoformat() if p[7] else None}
+            for p in positions
+        ]
+        if account:
+            payload["paper_account"] = {
+                "capital": float(account[0]), "cash": float(account[1]),
+                "realized_pnl": float(account[2]),
+            }
+        payload["recent_trades"] = [
+            {"date": str(t[0]), "symbol": t[1], "quantity": t[2],
+             "entry": float(t[3]),
+             "exit": float(t[4]) if t[4] is not None else None,
+             "net_pnl": float(t[5]) if t[5] is not None else None,
+             "status": t[6]}
+            for t in trades
+        ]
+    except Exception:
+        pass  # status still renders with defaults if DB is unavailable
+    return payload
+
+
+@app.post("/us-auto/start")
+def us_auto_start(authorization: Optional[str] = Header(default=None)):
+    require_bridge_token(authorization)
+    ensure_us_tables()
+    with get_db() as conn:
+        conn.execute("UPDATE us_auto_state SET enabled=TRUE, "
+                     "updated_at=NOW() WHERE id=1")
+    _ensure_us_thread()
+    return {"message": "US auto PAPER mode ON. Scans every 60s in US "
+                       "market hours (20:00-02:30 IST winter). "
+                       "No real orders will be placed.",
+            "mode": "PAPER", "live_trading": False, "enabled": True}
+
+
+@app.post("/us-auto/stop")
+def us_auto_stop(authorization: Optional[str] = Header(default=None)):
+    require_bridge_token(authorization)
+    ensure_us_tables()
+    with get_db() as conn:
+        conn.execute("UPDATE us_auto_state SET enabled=FALSE, "
+                     "updated_at=NOW() WHERE id=1")
+    return {"message": "Kill switch: US auto entries OFF. Open US paper "
+                       "positions still get stop/target/square-off exits.",
+            "mode": "PAPER", "live_trading": False, "enabled": False}
+
+
+@app.get("/us-auto/status")
+def us_auto_status(authorization: Optional[str] = Header(default=None)):
+    require_bridge_token(authorization)
+    return _us_status_payload()
+
+
+@app.get("/us-auto/trades")
+def us_auto_trades(authorization: Optional[str] = Header(default=None),
+                   limit: int = 100):
+    require_bridge_token(authorization)
+    ensure_us_tables()
+    with get_db() as conn:
+        rows = conn.execute("""
+            SELECT trade_date, symbol, strategy, quantity, entry_price,
+                   stop_loss, target_price, planned_risk, entry_time,
+                   exit_price, exit_time, exit_reason, gross_pnl,
+                   charges, net_pnl, r_multiple, status, reason
+            FROM us_auto_trades ORDER BY id DESC LIMIT %s
+        """, (max(1, min(limit, 500)),)).fetchall()
+    return {"mode": "PAPER", "currency": "USD", "trades": [
+        {"date": str(r[0]), "symbol": r[1], "strategy": r[2],
+         "quantity": r[3], "entry": float(r[4]), "stop": float(r[5]),
+         "target": float(r[6]), "planned_risk": float(r[7]),
+         "entry_time": r[8].isoformat() if r[8] else None,
+         "exit": float(r[9]) if r[9] is not None else None,
+         "exit_time": r[10].isoformat() if r[10] else None,
+         "exit_reason": r[11],
+         "gross_pnl": float(r[12]) if r[12] is not None else None,
+         "charges": float(r[13]) if r[13] is not None else None,
+         "net_pnl": float(r[14]) if r[14] is not None else None,
+         "r_multiple": float(r[15]) if r[15] is not None else None,
+         "status": r[16], "reason": r[17]}
+        for r in rows]}

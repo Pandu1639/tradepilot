@@ -34,3 +34,25 @@ Market data: Groww candles primary (key needs daily approval in the
 Groww app), Yahoo Finance fallback; stale data (>25 min) is not traded.
 
 Tests: `python -m pytest test_auto_engine.py -q`
+
+## US Auto Mode (second setup, PAPER ONLY)
+
+Separate $10,000 US paper account (NSE ₹ account untouched). Scans 21
+liquid US large caps (AAPL MSFT NVDA AMZN GOOGL META TSLA AVGO AMD
+NFLX JPM V MA UNH XOM COST PG HD BAC CRM ORCL) — 7 symbols every 60s
+rotating, full universe every ~3 min. Data: Yahoo Finance chart API
+5m candles, stale (>25 min) data not traded. No broker, no real orders.
+
+Session 09:30–16:00 ET = 20:00–02:30 IST (winter) / 19:00–01:30 IST
+(summer, DST automatic). Entries 09:45–12:00 and 15:00–15:30 ET
+(20:15–22:30 and 01:30–02:00 IST winter), square-off 15:55 ET.
+Strategies: ORB (09:30–09:45 ET) + VWAP, VWAP first pullback, CPR
+bias. Rules: max $10 risk/trade, max 2 trades/day, daily stop −$20,
+1 open position, target 2R, slippage + estimated US fees. Long-only.
+
+Enabled by default (idles outside US hours, scans from the open);
+kill switch state survives restarts. Control (bridge token required):
+`POST /us-auto/start`, `POST /us-auto/stop`, `GET /us-auto/status`,
+`GET /us-auto/trades`. Dashboard at `/` shows both engines.
+
+Tests: `python -m pytest test_us_auto_engine.py -q`
