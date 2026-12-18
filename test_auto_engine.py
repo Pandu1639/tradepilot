@@ -175,9 +175,9 @@ def test_parse_candles_groww_formats():
     assert ae.parse_candles({"candles": raw})[1].volume == 6000
 
 
-def test_universe_expanded_50_liquid():
-    assert len(CFG.universe) == 50
-    assert len(set(CFG.universe)) == 50
+def test_universe_expanded_200_liquid():
+    assert len(CFG.universe) == 200
+    assert len(set(CFG.universe)) == 200
     for s in ("RELIANCE", "SBIN", "ITC", "ONGC", "NTPC", "COALINDIA",
               "IOC", "BPCL", "VEDL", "TATASTEEL", "KOTAKBANK", "TECHM",
               "JSWSTEEL", "ADANIENT", "BEL", "PNB", "CANBK", "DLF"):
@@ -189,11 +189,11 @@ def test_universe_expanded_50_liquid():
 
 def test_scan_batch_rotation_covers_universe():
     batches = [ae.scan_batch(CFG.universe, i, CFG.scan_batch_size)
-               for i in range(3)]
-    assert [len(b) for b in batches] == [17, 17, 16]
+               for i in range(6)]
+    assert [len(b) for b in batches] == [34, 34, 34, 34, 34, 30]
     seen = [s for b in batches for s in b]
     assert seen == list(CFG.universe)          # full cover, no repeats
-    assert ae.scan_batch(CFG.universe, 3, CFG.scan_batch_size) == batches[0]
+    assert ae.scan_batch(CFG.universe, 6, CFG.scan_batch_size) == batches[0]
     assert ae.scan_batch((), 0, 10) == ()
     assert ae.scan_batch(("A", "B"), 5, 10) == ("A", "B")
 

@@ -50,9 +50,9 @@ class AutoConfig:
     entry_end: dtime = dtime(14, 30)       # no new entries after 14:30
     square_off: dtime = dtime(15, 15)      # hard square-off 15:15 IST
     time_exit_minutes: int = 45            # no follow-through -> exit
-    # 50 big liquid NSE names, scanned in rotating batches (see
-    # scan_batch): 17 symbols per 60s cycle, full universe every
-    # ~3 minutes. Includes lower-priced liquid names (SBIN, ITC,
+    # 200 big liquid NSE names, scanned in rotating batches (see
+    # scan_batch): 34 symbols per 60s cycle, full universe every
+    # ~6 minutes (Groww rate-limit friendly; Yahoo fallback). Includes lower-priced liquid names (SBIN, ITC,
     # ONGC, NTPC, POWERGRID, COALINDIA, IOC, BPCL, VEDL, TATASTEEL,
     # BANKBARODA, PNB, CANBK, IDFCFIRSTB, BEL) so even ₹500-₹1,000
     # capital can buy at least 1 share.
@@ -67,8 +67,41 @@ class AutoConfig:
         "PNB", "CANBK", "IDFCFIRSTB", "DLF", "AMBUJACEM",
         "GRASIM", "TATACONSUM", "CIPLA", "DRREDDY", "APOLLOHOSP",
         "SBILIFE", "HDFCLIFE", "BAJAJFINSV", "EICHERMOT", "HEROMOTOCO",
+        "INDUSINDBK", "FEDERALBNK", "BANDHANBNK", "AUBANK", "CHOLAFIN",
+        "MUTHOOTFIN", "SHRIRAMFIN", "LICHSGFIN", "PFC", "RECLTD",
+        "IRFC", "SBICARD", "HDFCAMC", "ICICIGI", "ICICIPRULI",
+        "LICI", "JIOFIN", "ABCAPITAL", "BSE", "MCX",
+        "CDSL", "ANGELONE", "IIFL", "MANAPPURAM", "POONAWALLA",
+        "TATAMOTORS", "BAJAJ-AUTO", "TVSMOTOR", "ASHOKLEY", "BHARATFORG",
+        "MOTHERSON", "BOSCHLTD", "MRF", "BALKRISHNA", "APOLLOTYRE",
+        "EXIDEIND", "SONACOMS", "TIINDIA", "LTIM", "MPHASIS",
+        "COFORGE", "PERSISTENT", "LTTS", "OFSS", "KPITTECH",
+        "TATAELXSI", "CYIENT", "DIVISLAB",
+        "LUPIN", "AUROPHARMA", "TORNTPHARM", "ZYDUSLIFE", "MANKIND",
+        "ALKEM", "BIOCON", "GLENMARK", "LAURUSLABS",
+        "SYNGENE", "FORTIS", "MAXHEALTH", "NESTLEIND", "BRITANNIA",
+        "DABUR", "MARICO", "GODREJCP", "COLPAL",
+        "VBL", "UBL", "BATAINDIA", "TRENT",
+        "DMART", "PAGEIND", "TATAPOWER", "ADANIGREEN",
+        "JSWENERGY", "NHPC", "IGL", "MGL",
+        "PETRONET", "GAIL", "OIL", "HINDPETRO", "ATGL",
+        "TORNTPOWER", "NMDC", "SAIL", "JINDALSTEL", "APLAPOLLO",
+        "HINDZINC", "NATIONALUM", "SHREECEM", "ACC",
+        "JKCEMENT", "MACROTECH", "GODREJPROP",
+        "OBEROIRLTY", "PRESTIGE", "PHOENIXLTD", "NCC",
+        "KEC", "SIEMENS", "ABB", "HAVELLS", "POLYCAB",
+        "CUMMINSIND", "THERMAX", "BHEL", "HAL", "BDL",
+        "MAZDOCK", "COCHINSHIP", "RVNL", "IRCON",
+        "CONCOR", "GMRAIRPORT", "PIDILITIND", "SRF", "PIIND",
+        "DEEPAKNTR", "AARTIIND", "NAVINFLUOR", "TATACHEM", "UPL",
+        "COROMANDEL", "CHAMBLFERT", "IDEA", "INDUSTOWER",
+        "ZEEL", "SUNTV", "PVRINOX", "NAUKRI", "ETERNAL",
+        "SWIGGY", "PAYTM", "POLICYBZR", "NYKAA", "DELHIVERY",
+        "IRCTC", "INDIGO", "DIXON", "AMBER", "VOLTAS",
+        "BLUESTARCO", "CROMPTON", "KAJARIACER", "ASTRAL",
+        "SUPREMEIND", "KEI", "HUDCO", "IREDA",
     )
-    scan_batch_size: int = 17   # symbols per 60s cycle, rotating
+    scan_batch_size: int = 34   # symbols per 60s cycle, rotating
 
     @classmethod
     def from_env(cls):
@@ -80,7 +113,7 @@ class AutoConfig:
         if symbols:
             cfg.universe = tuple(
                 s.strip().upper() for s in symbols.split(",") if s.strip()
-            )[:40]
+            )[:200]
         return cfg
 
 

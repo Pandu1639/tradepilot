@@ -1,9 +1,9 @@
 # tradepilot
 ## Auto Mode (fully automatic PAPER trading)
 
-Auto mode scans 50 liquid NSE stocks during market hours — 17 symbols
+Auto mode scans 200 liquid NSE stocks during market hours — 34 symbols
 every 60s in rotating batches, so the full universe is covered every
-~3 minutes without increasing the Groww request rate — and trades the
+~6 minutes — and trades the
 paper account by itself using the playbook strategies:
 ORB + VWAP filter (main), VWAP first pullback, CPR bias filter.
 After a Groww 429 rate limit, Groww is skipped for 5 minutes (Yahoo
