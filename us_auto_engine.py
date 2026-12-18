@@ -71,8 +71,28 @@ class UsAutoConfig:
         "SLB", "MPC", "PSX", "T", "VZ",
         "TMUS", "DIS", "CMCSA", "NKE", "SBUX",
         "TJX", "AMAT", "INTU", "NOW", "UBER",
+        "GOOG", "PLTR", "DELL", "SMCI", "ARM",
+        "MRVL", "ANET", "FTNT", "DDOG", "WDAY",
+        "SHOP", "COIN", "HOOD", "APP", "DASH",
+        "ABNB", "WFC", "C", "USB", "PNC",
+        "COF", "AIG", "MET", "TRV", "ICE",
+        "CME", "MCO", "FIS", "PAYX", "IBKR",
+        "DHR", "SYK", "BSX", "MDT", "CI",
+        "ELV", "HCA", "BDX", "ZTS", "DXCM",
+        "MRNA", "TGT", "ROST", "DLTR", "BBY",
+        "EBAY", "LULU", "F", "GM", "AZO",
+        "ORLY", "CPRT", "SYY", "KR", "CL",
+        "EL", "MNST", "MO", "PM", "YUM",
+        "CMG", "HLT", "MGM", "RCL", "EXPE",
+        "HAL", "OXY", "VLO", "KMI", "WMB",
+        "LIN", "DOW", "NUE", "MMM", "DE",
+        "RTX", "LMT", "BA", "URI", "FAST",
+        "JCI", "CARR", "EXC", "XEL", "PEG",
+        "VST", "CEG", "AMT", "PLD", "EQIX",
+        "SPG", "O", "WELL", "PSA", "WBD",
+        "EA", "TTWO", "PINS", "ROKU", "RBLX",
     )
-    scan_batch_size: int = 20  # 20/min rotating, full 100 every 5 min
+    scan_batch_size: int = 34  # 34/min rotating, full 200 every ~6 min
 
     @classmethod
     def from_env(cls):
@@ -86,7 +106,7 @@ class UsAutoConfig:
         if symbols:
             cfg.universe = tuple(
                 s.strip().upper() for s in symbols.split(",") if s.strip()
-            )[:120]
+            )[:200]
         return cfg
 
 

@@ -2671,7 +2671,7 @@ def _us_status_payload():
             "universe_count": len(US_CFG.universe),
             "scan_batch_size": US_CFG.scan_batch_size,
             "scan_cadence": f"{US_CFG.scan_batch_size} symbols every "
-                            "60s, rotating; full universe every ~5 min",
+                            "60s, rotating; full universe every ~6 min",
             "session_et": "09:30-16:00 ET",
             "session_ist": use.session_ist_label(now, US_CFG),
             "entry_windows_et": "09:45-12:00, 15:00-15:30 ET",
