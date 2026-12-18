@@ -2208,7 +2208,7 @@ def auto_status(authorization: Optional[str] = Header(default=None)):
             "universe_count": len(AUTO_CFG.universe),
             "scan_batch_size": AUTO_CFG.scan_batch_size,
             "scan_cadence": f"{AUTO_CFG.scan_batch_size} symbols every "
-                            "60s, rotating; full universe every ~3 min",
+                            "60s, rotating; full universe every ~6 min",
             "entry_window_ist": "09:30-14:30",
             "square_off_ist": "15:15",
         },
@@ -2281,7 +2281,7 @@ def dashboard_status():
             "daily_loss_limit": AUTO_CFG.daily_loss_limit,
             "universe_count": len(AUTO_CFG.universe),
             "scan_cadence": f"{AUTO_CFG.scan_batch_size} symbols every "
-                            "60s, rotating; full universe every ~3 min",
+                            "60s, rotating; full universe every ~6 min",
             "entry_window_ist": "09:30-14:30",
             "square_off_ist": "15:15",
         },
