@@ -55,9 +55,24 @@ class UsAutoConfig:
         "META", "TSLA", "AVGO", "AMD", "NFLX",
         "JPM", "V", "MA", "UNH", "XOM",
         "COST", "PG", "HD", "BAC", "CRM",
-        "ORCL",
+        "ORCL", "BRK-B", "LLY", "WMT", "ABBV",
+        "CVX", "KO", "PEP", "MRK", "CSCO",
+        "ACN", "ABT", "MCD", "IBM", "GE",
+        "CAT", "GS", "MS", "AXP", "BLK",
+        "SCHW", "INTC", "QCOM", "TXN", "AMGN",
+        "HON", "UNP", "LOW", "SPGI", "BKNG",
+        "ISRG", "ADP", "GILD", "MDLZ", "REGN",
+        "VRTX", "LRCX", "ADI", "MU", "PANW",
+        "KLAC", "SNPS", "CDNS", "MAR", "CRWD",
+        "PYPL", "CSX", "MSI", "PGR", "CB",
+        "MMC", "AON", "ETN", "EMR", "ITW",
+        "APD", "SHW", "ECL", "FCX", "NEM",
+        "DUK", "SO", "NEE", "COP", "EOG",
+        "SLB", "MPC", "PSX", "T", "VZ",
+        "TMUS", "DIS", "CMCSA", "NKE", "SBUX",
+        "TJX", "AMAT", "INTU", "NOW", "UBER",
     )
-    scan_batch_size: int = 7   # 7/min rotating, full 21 every 3 min
+    scan_batch_size: int = 20  # 20/min rotating, full 100 every 5 min
 
     @classmethod
     def from_env(cls):
@@ -71,7 +86,7 @@ class UsAutoConfig:
         if symbols:
             cfg.universe = tuple(
                 s.strip().upper() for s in symbols.split(",") if s.strip()
-            )[:40]
+            )[:120]
         return cfg
 
 

@@ -37,10 +37,9 @@ Tests: `python -m pytest test_auto_engine.py -q`
 
 ## US Auto Mode (second setup, PAPER ONLY)
 
-Separate $10,000 US paper account (NSE ₹ account untouched). Scans 21
-liquid US large caps (AAPL MSFT NVDA AMZN GOOGL META TSLA AVGO AMD
-NFLX JPM V MA UNH XOM COST PG HD BAC CRM ORCL) — 7 symbols every 60s
-rotating, full universe every ~3 min. Data: Yahoo Finance chart API
+Separate $10,000 US paper account (NSE ₹ account untouched). Scans 100
+liquid US large caps — 20 symbols every 60s rotating, full universe
+every ~5 min. Data: Yahoo Finance chart API
 5m candles, stale (>25 min) data not traded. No broker, no real orders.
 
 Session 09:30–16:00 ET = 20:00–02:30 IST (winter) / 19:00–01:30 IST

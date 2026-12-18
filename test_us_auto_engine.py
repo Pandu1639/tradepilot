@@ -140,5 +140,6 @@ def test_session_candles_filter():
 
 def test_universe_and_paper_only():
     assert us.PAPER_ONLY and ae.PAPER_ONLY
-    assert len(CFG.universe) == 21
+    assert len(CFG.universe) == 100
+    assert CFG.scan_batch_size == 20
     assert CFG.capital == 10000 and CFG.max_risk_per_trade == 10
